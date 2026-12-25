@@ -1,0 +1,40 @@
+import { Router } from 'express';
+import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { rateLimit } from '../middleware/rateLimit.js';
+import * as auth from '../controllers/auth.js';
+import * as matches from '../controllers/matches.js';
+import * as predictions from '../controllers/predictions.js';
+import * as chat from '../controllers/chat.js';
+import { ask } from '../services/ai/ask.js';
+
+export function routes() {
+  const r = Router();
+  const authLimit = rateLimit({ name: 'auth', limit: 120, windowMs: 60_000, key: (req) => req.ip });
+  const chatLimit = rateLimit({ name: 'chat', limit: 5, windowMs: 10_000 }); // counts blocked messages too
+  const askLimit = rateLimit({ name: 'ask', limit: 30, windowMs: 60_000 });
+  const m = matches.loadMatch;
+
+  r.get('/health', (_req, res) => res.json({ status: 'ok' }));
+  r.post('/auth/signup', authLimit, auth.signup);
+  r.post('/auth/login', authLimit, auth.login);
+
+  r.get('/matches', matches.list);
+  r.get('/matches/:id', m, matches.get);
+  r.get('/matches/:id/balls', m, matches.balls);
+  r.get('/matches/:id/summary', m, matches.summaries);
+  r.post('/matches/:id/simulate', requireAuth, requireAdmin, m, matches.simulate);
+
+  r.post('/matches/:id/predictions', requireAuth, m, predictions.create);
+  r.get('/matches/:id/predictions/me', requireAuth, m, predictions.mine);
+  r.get('/matches/:id/leaderboard', m, predictions.leaderboard);
+
+  r.get('/matches/:id/chat', m, chat.history);
+  r.post('/matches/:id/chat', requireAuth, chatLimit, m, chat.post);
+
+  r.post('/matches/:id/ask', requireAuth, askLimit, m, async (req, res) => {
+    const q = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    if (!q || q.length > 200) return res.status(400).json({ error: 'question must be 1-200 characters' });
+    res.json({ answer: await ask(req.match.matchId, q) });
+  });
+  return r;
+}

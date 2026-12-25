@@ -1,0 +1,38 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Install client dependencies",
+      "type": "shell",
+      "command": "npm.cmd",
+      "args": ["install"],
+      "options": { "cwd": "${workspaceFolder}\\client" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Build client",
+      "type": "shell",
+      "command": "npm.cmd",
+      "args": ["run", "build"],
+      "options": { "cwd": "${workspaceFolder}\\client" },
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "Test client",
+      "type": "shell",
+      "command": "npm.cmd",
+      "args": ["run", "test"],
+      "options": { "cwd": "${workspaceFolder}\\client" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Start client dev server",
+      "type": "shell",
+      "command": "npm.cmd",
+      "args": ["run", "dev", "--", "--host", "127.0.0.1"],
+      "options": { "cwd": "${workspaceFolder}\\client" },
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}
