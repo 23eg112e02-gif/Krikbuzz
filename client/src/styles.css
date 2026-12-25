@@ -30,6 +30,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   padding: 10px 12px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
 }
+.connection-state { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; color: #9fb0c3; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.connection-state span { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #38bdf8; }
+.connection-state.live span { background: #4ade80; box-shadow: 0 0 8px rgb(74 222 128 / 60%); }
+.connection-state.offline span, .connection-state.error span { background: #fb7185; }
+.connection-state.reconnecting span { background: #fbbf24; }
 .teams { display: flex; flex-wrap: wrap; gap: 4px; font-size: 14px; }
 .score-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-top: 4px; }
 .score-line b { font-size: 24px; color: #fff; }

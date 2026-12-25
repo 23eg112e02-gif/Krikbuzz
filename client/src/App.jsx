@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { mergeBalls, replaySince } from './lib/feed.js';
+import { applyBallToMatch, mergeBalls, reconnectDelay, replaySince } from './lib/feed.js';
 
 const MATCH_ID = 'demo';
 const TAB_LIST = ['feed', 'predict', 'chat', 'ask', 'account'];
@@ -29,37 +29,67 @@ export default function App() {
   const [auth, setAuth] = useState(readAuth);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
+  const [liveError, setLiveError] = useState('');
   const [announced, setAnnounced] = useState('');
   const socketRef = useRef(null);
   const reconnectRef = useRef(0);
   const reconnectTimerRef = useRef(null);
   const heldSeqRef = useRef(0);
+  const connectRef = useRef(null);
+  const loadRef = useRef(null);
+  const matchRef = useRef(null);
+  const mountedRef = useRef(false);
 
   const saveMatch = useCallback((nextMatch) => {
+    matchRef.current = nextMatch;
     setMatch(nextMatch);
     localStorage.setItem('krikbuzz-match', JSON.stringify(nextMatch));
   }, []);
 
   const handleLiveMessage = useCallback((raw) => {
     if (raw.type === 'ball') {
+      const isNewBall = Number.isInteger(raw.seq) && raw.seq > heldSeqRef.current;
+      if (isNewBall) {
+        heldSeqRef.current = raw.seq;
+        const nextMatch = applyBallToMatch(matchRef.current, raw);
+        if (nextMatch) saveMatch(nextMatch);
+      }
       setBalls((current) => {
         const merged = mergeBalls(current, [raw]);
-        heldSeqRef.current = merged.at(-1)?.seq ?? heldSeqRef.current;
         localStorage.setItem('krikbuzz-balls', JSON.stringify(merged.slice(-30)));
+        return merged;
+      });
+      if (isNewBall) {
         if (raw.wicket) setAnnounced(`Wicket. ${raw.battingTeam} ${raw.score?.runs}/${raw.score?.wickets}.`);
         else if ([4, 6].includes(raw.runsBatter)) setAnnounced(`${raw.runsBatter} runs boundary.`);
         else if (raw.overComplete) setAnnounced(`End of over ${raw.over}.`);
-        return merged;
-      });
+      }
     } else if (raw.type === 'commentary') {
       setBalls((current) => current.map((ball) => ball.seq === raw.ballSeq ? { ...ball, liveCommentary: raw.commentary } : ball));
     } else if (raw.type === 'chat') {
       setMessages((current) => [...current.filter((item) => item.id !== raw.id), raw]);
     } else if (raw.type === 'leaderboard') {
-      api(`/api/matches/${MATCH_ID}/leaderboard`).then((body) => setLeaderboard(body.leaderboard)).catch(() => {});
+      api(`/api/matches/${MATCH_ID}/leaderboard`)
+        .then((body) => { setLeaderboard(body.leaderboard); setLiveError(''); })
+        .catch((err) => setLiveError(`Leaderboard refresh failed: ${err.message}`));
     } else if (raw.type === 'summary') {
       setAnnounced(`Innings summary: ${raw.headline}`);
     }
+  }, [saveMatch]);
+
+  const scheduleReconnect = useCallback(() => {
+    if (!mountedRef.current || reconnectTimerRef.current) return;
+    if (!navigator.onLine) {
+      setStatus('offline');
+      return;
+    }
+    setStatus(navigator.onLine ? 'reconnecting' : 'offline');
+    const attempt = reconnectRef.current++;
+    const delay = reconnectDelay(attempt);
+    reconnectTimerRef.current = window.setTimeout(() => {
+      reconnectTimerRef.current = null;
+      connectRef.current?.();
+    }, delay);
   }, []);
 
   const connect = useCallback(() => {
@@ -67,40 +97,33 @@ export default function App() {
       setStatus('offline');
       return;
     }
-    if (socketRef.current?.readyState === WebSocket.OPEN) return;
+    if ([WebSocket.CONNECTING, WebSocket.OPEN].includes(socketRef.current?.readyState)) return;
     setStatus(reconnectRef.current ? 'reconnecting' : 'loading');
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${protocol}//${location.host}/ws?matchId=${MATCH_ID}&since=${heldSeqRef.current}`);
     socketRef.current = ws;
-    ws.onopen = () => {};
     ws.onmessage = (event) => {
       try {
         const raw = JSON.parse(event.data);
         if (raw.type === 'synced') {
           reconnectRef.current = 0;
           setStatus('live');
-          if (Number.isInteger(raw.seq_upto)) heldSeqRef.current = raw.seq_upto;
+          if (Number.isInteger(raw.seq_upto)) heldSeqRef.current = Math.max(heldSeqRef.current, raw.seq_upto);
           return;
         }
         handleLiveMessage(raw);
       } catch {
-        setError('Received an unreadable live update.');
+        setLiveError('Received an unreadable live update.');
       }
     };
-    ws.onclose = () => scheduleReconnect();
+    ws.onclose = () => {
+      if (socketRef.current !== ws) return;
+      socketRef.current = null;
+      scheduleReconnect();
+    };
     ws.onerror = () => ws.close();
-  }, [handleLiveMessage]);
-
-  const scheduleReconnect = useCallback(() => {
-    if (reconnectTimerRef.current) return;
-    setStatus(navigator.onLine ? 'reconnecting' : 'offline');
-    const attempt = reconnectRef.current++;
-    const delay = Math.min(30000, 500 * (2 ** attempt)) + Math.floor(Math.random() * 500);
-    reconnectTimerRef.current = window.setTimeout(() => {
-      reconnectTimerRef.current = null;
-      connect();
-    }, delay);
-  }, [connect]);
+  }, [handleLiveMessage, scheduleReconnect]);
+  connectRef.current = connect;
 
   useEffect(() => {
     let cancelled = false;
@@ -126,14 +149,21 @@ export default function App() {
         heldSeqRef.current = recent.at(-1)?.seq ?? Math.max(0, matchBody.match.lastSeq);
         localStorage.setItem('krikbuzz-balls', JSON.stringify(recent));
         setStatus(navigator.onLine ? 'live' : 'offline');
-        if (auth?.token) api(`/api/matches/${MATCH_ID}/predictions/me`).then((body) => setMine(body.predictions)).catch(() => {});
+        setLiveError('');
+        if (auth?.token) {
+          api(`/api/matches/${MATCH_ID}/predictions/me`)
+            .then((body) => setMine(body.predictions))
+            .catch((err) => setLiveError(`Prediction status refresh failed: ${err.message}`));
+        } else {
+          setMine([]);
+        }
         connect();
       } catch (err) {
         if (cancelled) return;
         const cachedMatch = localStorage.getItem('krikbuzz-match');
         const cachedBalls = localStorage.getItem('krikbuzz-balls');
         if (cachedMatch && cachedBalls) {
-          setMatch(JSON.parse(cachedMatch));
+          saveMatch(JSON.parse(cachedMatch));
           setBalls(JSON.parse(cachedBalls));
           setStatus(navigator.onLine ? 'error' : 'offline');
         } else {
@@ -142,16 +172,38 @@ export default function App() {
         setError(err.message);
       }
     }
+    loadRef.current = load;
     load();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      if (loadRef.current === load) loadRef.current = null;
+    };
   }, [auth?.token, connect, saveMatch]);
 
   useEffect(() => {
-    const online = () => { reconnectRef.current = 0; if (reconnectTimerRef.current) { clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; } connect(); };
+    mountedRef.current = true;
+    const online = () => {
+      reconnectRef.current = 0;
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      const previous = socketRef.current;
+      socketRef.current = null;
+      previous?.close();
+      if (loadRef.current) loadRef.current();
+      else connectRef.current?.();
+    };
     const offline = () => setStatus('offline');
     window.addEventListener('online', online);
     window.addEventListener('offline', offline);
-    return () => { window.removeEventListener('online', online); window.removeEventListener('offline', offline); socketRef.current?.close(); };
+    return () => {
+      mountedRef.current = false;
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', offline);
+      socketRef.current?.close();
+      socketRef.current = null;
+    };
   }, [connect]);
 
   useEffect(() => () => {
@@ -159,29 +211,41 @@ export default function App() {
   }, []);
 
   const score = match?.score || {};
+  const connectionLabel = status === 'live' && balls.length === 0 ? 'Waiting for first ball' : status;
   return (
     <div className="app-shell">
       <header className="scoreboard" aria-label="Match scoreboard">
-        <div className="teams"><strong>{match?.teams?.[0] || 'Team 1'}</strong><span> vs </span><strong>{match?.teams?.[1] || 'Team 2'}</strong></div>
-        <div className="score-line">
-          <b>{score.runs ?? 0}/{score.wickets ?? 0}</b>
-          <span>{score.overs ?? '0.0'} overs</span>
-          <span>RR {Number(score.runRate ?? 0).toFixed(2)}</span>
-          {score.target != null && <span>Target {score.target}</span>}
+        <div className={`connection-state ${status}`}><span aria-hidden="true" />{connectionLabel}</div>
+        <div className="teams">
+          <strong>{match?.teams?.[0] || 'Krikbuzz Live'}</strong>
+          {match && <><span> vs </span><strong>{match.teams?.[1]}</strong></>}
         </div>
+        {match && <div className="score-line">
+          <b>{score.runs}/{score.wickets}</b>
+          <span>{score.overs} overs</span>
+          <span>RR {Number(score.runRate).toFixed(2)}</span>
+          {score.target != null && <span>Target {score.target}</span>}
+        </div>}
       </header>
 
       <main>
         {status === 'loading' && <StateMessage title="Loading live match" />}
         {status === 'error' && <StateMessage title="Could not load the match" detail={error} />}
-        {status === 'offline' && <StateMessage title="Offline" detail="Scorecard is available from the last synced data." />}
+        {status === 'offline' && <StateMessage title="Offline" detail={match ? 'Showing the last synced scorecard.' : 'No cached scorecard is available yet.'} />}
         {status === 'reconnecting' && <StateMessage title="Reconnecting" detail="Missed balls are replayed automatically." />}
+        {liveError && <StateMessage title="Some live data may be stale" detail={liveError} />}
 
         {tab === 'feed' && <Feed balls={balls} />}
-        {tab === 'predict' && <Predict match={match} auth={auth} mine={mine} leaderboard={leaderboard} refreshMine={async () => { if (auth?.token) setMine((await api(`/api/matches/${MATCH_ID}/predictions/me`)).predictions); }} />}
+        {tab === 'predict' && <Predict match={match} auth={auth} mine={mine} leaderboard={leaderboard} refreshMine={async (created) => {
+          if (created) setMine((current) => [created, ...current.filter((item) => !(item.cycle === created.cycle && item.innings === created.innings && item.over === created.over))]);
+          if (auth?.token) {
+            try { setMine((await api(`/api/matches/${MATCH_ID}/predictions/me`)).predictions); }
+            catch (err) { setLiveError(`Prediction status refresh failed: ${err.message}`); }
+          }
+        }} />}
         {tab === 'chat' && <Chat auth={auth} messages={messages} onSent={(message) => setMessages((current) => [...current, message])} />}
         {tab === 'ask' && <Ask auth={auth} />}
-        {tab === 'account' && <Account auth={auth} setAuth={setAuth} />}
+        {tab === 'account' && <Account auth={auth} setAuth={setAuth} setMine={setMine} />}
       </main>
 
       <nav className="tabbar" aria-label="Main sections">
@@ -223,18 +287,22 @@ function Predict({ match, auth, mine, leaderboard, refreshMine }) {
   const [message, setMessage] = useState('');
   const open = match?.nextPredictableOver;
   const [bucket, setBucket] = useState('6-10');
+  const currentPrediction = open && mine.find((item) =>
+    item.cycle === open.cycle && item.innings === open.innings && item.over === open.over
+  );
 
   async function submit(event) {
     event.preventDefault();
     if (!auth) { setMessage('Log in to predict.'); return; }
+    if (!open || currentPrediction) return;
     setBusy(true);
     setMessage('');
     try {
-      await api(`/api/matches/${MATCH_ID}/predictions`, {
+      const body = await api(`/api/matches/${MATCH_ID}/predictions`, {
         method: 'POST',
         body: JSON.stringify({ innings: open.innings, over: open.over, bucket }),
       });
-      await refreshMine();
+      await refreshMine(body.prediction);
       setMessage('Prediction locked.');
     } catch (err) { setMessage(err.message); }
     finally { setBusy(false); }
@@ -244,16 +312,17 @@ function Predict({ match, auth, mine, leaderboard, refreshMine }) {
     <section className="panel" aria-labelledby="predict-heading">
       <h1 id="predict-heading">Predict</h1>
       {open ? <p className="muted">Game {open.cycle}, innings {open.innings}, over {open.over}</p> : <p className="muted">Prediction window unavailable.</p>}
-      {mine.length > 0 && <p className="points">My points: <strong>{mine.reduce((sum, item) => sum + item.points, 0)}</strong></p>}
+      {mine.length > 0 && <p className="points">My points: <strong>{mine.reduce((sum, item) => sum + Number(item.points || 0), 0)}</strong></p>}
       {auth ? (
         <form onSubmit={submit} className="predict-form">
           {['0-5', '6-10', '11+'].map((value) => (
-            <label key={value} className={bucket === value ? 'selected' : ''}>
-              <input type="radio" name="bucket" value={value} checked={bucket === value} onChange={() => setBucket(value)} />
+            <label key={value} className={(currentPrediction?.bucket || bucket) === value ? 'selected' : ''}>
+              <input type="radio" name="bucket" value={value} checked={(currentPrediction?.bucket || bucket) === value} disabled={Boolean(currentPrediction)} onChange={() => setBucket(value)} />
               {value} runs
             </label>
           ))}
-          <button type="submit" disabled={busy || !open}>Lock prediction</button>
+          <button type="submit" disabled={busy || !open || Boolean(currentPrediction)}>{currentPrediction ? 'Prediction locked' : 'Lock prediction'}</button>
+          {currentPrediction && <p role="status">Your {currentPrediction.bucket} runs pick is locked for this over.</p>}
         </form>
       ) : <p className="muted">Viewing is public. Login is required to predict.</p>}
       {message && <p role="status">{message}</p>}
@@ -344,7 +413,7 @@ function Ask({ auth }) {
   );
 }
 
-function Account({ auth, setAuth }) {
+function Account({ auth, setAuth, setMine }) {
   const [mode, setMode] = useState('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -366,6 +435,7 @@ function Account({ auth, setAuth }) {
 
   function logout() {
     localStorage.removeItem('krikbuzz-auth');
+    setMine([]);
     setAuth(null);
   }
 
