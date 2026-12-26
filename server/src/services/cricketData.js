@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { Ball, Lease, Match } from '../models/index.js';
+import { Ball, CricketDataCache, Lease, Match } from '../models/index.js';
 import { env } from '../config/env.js';
 import { publish } from './bus.js';
 import { scoreOver, voidUnplayed } from './predictionScoring.js';
@@ -11,9 +11,13 @@ const CACHE_MS = 20_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const LEASE_MS = 30_000;
 const cache = new Map();
+const resourceRequests = new Map();
 const owner = randomUUID();
 
-export function cricketDataProvider(config = env) {
+export function cricketDataProvider(config = env, preferredName = null) {
+  if (preferredName === 'cricketdata' && config.cricketDataKey) return { name: 'cricketdata', key: config.cricketDataKey };
+  if (preferredName === 'rapidapi' && config.rapidApiKey) return { name: 'rapidapi', key: config.rapidApiKey };
+  if (preferredName) return null;
   if (config.cricketDataKey) return { name: 'cricketdata', key: config.cricketDataKey };
   if (config.rapidApiKey) return { name: 'rapidapi', key: config.rapidApiKey };
   return null;
@@ -61,6 +65,57 @@ export async function fetchJson(fetchImpl, request) {
   } catch (error) {
     cache.delete(request.url);
     throw error;
+  }
+}
+
+const RESOURCE_TTLS = {
+  players: 24 * 60 * 60_000,
+  player: 24 * 60 * 60_000,
+  'career-stats': 24 * 60 * 60_000,
+  'series-stats': 10 * 60_000,
+  scorecard: 20_000,
+};
+
+export async function fetchCricketDataResource(resourceType, path, params = {}, {
+  config = env,
+  fetchImpl = fetch,
+  ttlMs = RESOURCE_TTLS[resourceType],
+  providerName = null,
+} = {}) {
+  const provider = cricketDataProvider(config, providerName);
+  if (!provider) {
+    const error = new Error('Cricket data provider is not configured');
+    error.status = 503;
+    throw error;
+  }
+  if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw new Error('A positive cricket-data cache TTL is required');
+
+  const sortedParams = Object.entries(params).sort(([a], [b]) => a.localeCompare(b));
+  const keyMaterial = JSON.stringify([
+    provider.name,
+    createHash('sha256').update(provider.key).digest('hex'),
+    path,
+    sortedParams,
+  ]);
+  const cacheKey = createHash('sha256').update(keyMaterial).digest('hex');
+  if (resourceRequests.has(cacheKey)) return resourceRequests.get(cacheKey);
+
+  const request = (async () => {
+    const now = new Date();
+    const cached = await CricketDataCache.findOne({ _id: cacheKey, expiresAt: { $gt: now } }).lean();
+    if (cached) return cached.payload;
+
+    const payload = await fetchJson(fetchImpl, providerRequest(provider, path, params));
+    await CricketDataCache.updateOne({ _id: cacheKey }, {
+      $set: { provider: provider.name, resourceType, payload, expiresAt: new Date(Date.now() + ttlMs) },
+    }, { upsert: true });
+    return payload;
+  })();
+  resourceRequests.set(cacheKey, request);
+  try {
+    return await request;
+  } finally {
+    if (resourceRequests.get(cacheKey) === request) resourceRequests.delete(cacheKey);
   }
 }
 
@@ -228,7 +283,7 @@ async function syncLiveMatch(provider, liveMatch, data) {
 
   await Match.updateOne({ matchId: id }, {
     $setOnInsert: { cycle: 1 },
-    $set: { status: 'live', teams },
+    $set: { provider: provider.name, providerMatchId: String(externalId), status: 'live', teams },
   }, { upsert: true });
 
   for (const mapped of incoming) {

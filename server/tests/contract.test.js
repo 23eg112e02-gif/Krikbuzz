@@ -2,8 +2,8 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, until } from './helpers.js';
 import { bowlOne } from '../src/simulator/demoSimulator.js';
-import { Ball, Match } from '../src/models/index.js';
-import { startCricketData } from '../src/services/cricketData.js';
+import { Ball, CricketDataCache, Match } from '../src/models/index.js';
+import { fetchCricketDataResource, startCricketData } from '../src/services/cricketData.js';
 
 let t, fan, admin;
 const dot = { extraType: null, runsBatter: 0, extras: 0, wicket: false };
@@ -138,4 +138,33 @@ test('provider deliveries persist as Balls and broadcast through the existing We
     listener.ws.close();
     await service.stop();
   }
+});
+
+test('player search is validated and demo scorecards are explicitly unavailable', async () => {
+  assert.equal((await t.api('/api/players?search=x')).status, 400);
+  const scorecard = await t.api('/api/matches/demo/scorecard');
+  assert.equal(scorecard.status, 200);
+  assert.deepEqual(scorecard.body, { matchId: 'demo', available: false, scorecard: null });
+});
+
+test('Mongo TTL cache reuses the provider payload for matching resource queries', async () => {
+  let calls = 0;
+  const options = {
+    config: { cricketDataKey: 'cache-test-key', rapidApiKey: '' },
+    ttlMs: 60_000,
+    fetchImpl: async () => {
+      calls++;
+      return { ok: true, json: async () => ({ status: 'success', data: [{ id: 'p1', name: 'Player One' }] }) };
+    },
+  };
+  const params = { search: 'Player One', offset: 0 };
+  const [first, second] = await Promise.all([
+    fetchCricketDataResource('players', 'players', params, options),
+    fetchCricketDataResource('players', 'players', params, options),
+  ]);
+  assert.deepEqual(first, second);
+  assert.equal(calls, 1);
+  const cached = await CricketDataCache.findOne({ provider: 'cricketdata', resourceType: 'players' }).lean();
+  assert.deepEqual(cached.payload.data, [{ id: 'p1', name: 'Player One' }]);
+  assert.ok(cached.expiresAt > new Date());
 });

@@ -2,6 +2,7 @@ import { Ball, Match, Summary } from '../models/index.js';
 import { env } from '../config/env.js';
 import { toBallMessage } from '../websocket/hub.js';
 import { startSimulator } from '../simulator/demoSimulator.js';
+import { cricketDataProvider, fetchCricketDataResource } from '../services/cricketData.js';
 
 // The one over a fan can predict right now: the next one that has not started.
 export function nextOver(m) {
@@ -45,6 +46,28 @@ export async function balls(req, res) {
 
 export async function summaries(req, res) {
   res.json({ summaries: await Summary.find({ matchId: req.match.matchId }, { _id: 0, __v: 0 }).sort({ cycle: -1, innings: -1 }).limit(2).lean() });
+}
+
+export async function scorecard(req, res) {
+  const legacyMatch = /^real-(cricketdata|rapidapi)-(.+)$/.exec(req.match.matchId);
+  const providerName = req.match.provider ?? legacyMatch?.[1] ?? null;
+  const providerMatchId = req.match.providerMatchId ?? (legacyMatch ? decodeURIComponent(legacyMatch[2]) : null);
+  if (!providerName || !providerMatchId) {
+    return res.json({ matchId: req.match.matchId, available: false, scorecard: null });
+  }
+  if (!cricketDataProvider(env, providerName)) {
+    return res.status(503).json({ error: 'The provider used for this match is not configured' });
+  }
+
+  const ttlMs = req.match.status === 'live' ? 20_000 : 6 * 60 * 60_000;
+  const payload = await fetchCricketDataResource(
+    'scorecard',
+    'match_scorecard',
+    { id: providerMatchId },
+    { ttlMs, providerName },
+  );
+  const scorecard = payload?.data ?? null;
+  res.json({ matchId: req.match.matchId, available: Boolean(scorecard), scorecard });
 }
 
 export function simulate(req, res) {

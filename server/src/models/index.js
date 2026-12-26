@@ -10,6 +10,8 @@ export const User = model('User', new Schema({
 
 export const Match = model('Match', new Schema({
   matchId: { type: String, required: true, unique: true },
+  provider: String,
+  providerMatchId: String,
   status: { type: String, default: 'live' },
   teams: { type: [String], default: [] },
   cycle: { type: Number, default: 1 },          // the demo loops; each loop is one game
@@ -75,3 +77,13 @@ export const Summary = model('Summary', new Schema({
 }, { timestamps: true }).index({ matchId: 1, cycle: 1, innings: 1 }, { unique: true }));
 
 export const Lease = model('Lease', new Schema({ _id: String, owner: String, expiresAt: Date }, { versionKey: false }));
+
+const cricketDataCacheSchema = new Schema({
+  _id: String,
+  provider: { type: String, enum: ['cricketdata', 'rapidapi'], required: true },
+  resourceType: { type: String, enum: ['players', 'player', 'career-stats', 'series-stats', 'scorecard'], required: true },
+  payload: { type: Schema.Types.Mixed, required: true },
+  expiresAt: { type: Date, required: true },
+}, { timestamps: true, versionKey: false });
+cricketDataCacheSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const CricketDataCache = model('CricketDataCache', cricketDataCacheSchema);
