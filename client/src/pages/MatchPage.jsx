@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TopBar } from '../components/TopBar.jsx';
 import { Scoreboard } from '../components/Scoreboard.jsx';
 import { StateMessage } from '../components/StateMessage.jsx';
@@ -10,14 +10,26 @@ import { Chat } from '../components/Chat.jsx';
 import { Ask } from '../components/Ask.jsx';
 import { Account } from '../components/Account.jsx';
 import { useLiveMatch } from '../hooks/useLiveMatch.js';
+import { canPredictMatch } from '../lib/router.js';
 
-const MOBILE_TABS = ['feed', 'scorecard', 'predict', 'chat', 'ask', 'account'];
-const DESKTOP_LEFT_TABS = ['feed', 'scorecard', 'ask', 'account'];
-
-export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
+export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme, onBack }) {
   const [tab, setTab] = useState('feed');
   const live = useLiveMatch({ matchId, auth });
-  const connectionLabel = live.status === 'live' && live.balls.length === 0 ? 'Waiting' : live.status;
+  const showPredict = canPredictMatch(matchId, live.match, live.balls.length);
+  const noBallByBall = matchId !== 'demo' && live.match && Number(live.match.lastSeq || 0) === 0 && live.balls.length === 0;
+
+  const mobileTabs = showPredict
+    ? ['feed', 'scorecard', 'predict', 'chat', 'ask', 'account']
+    : ['feed', 'scorecard', 'chat', 'ask', 'account'];
+  const desktopLeftTabs = ['feed', 'scorecard', 'ask', 'account'];
+
+  useEffect(() => {
+    if (!showPredict && tab === 'predict') setTab('feed');
+  }, [showPredict, tab]);
+
+  const connectionLabel = live.status === 'live' && live.balls.length === 0
+    ? (noBallByBall ? 'Score only' : 'Waiting')
+    : live.status;
 
   return (
     <div className="app-shell">
@@ -26,6 +38,8 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
         connectionLabel={connectionLabel}
         theme={theme}
         onToggleTheme={onToggleTheme}
+        showBack
+        onBack={onBack}
       />
 
       <main className="page-container">
@@ -55,13 +69,13 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
         )}
 
         <div className="desktop-subtabs" role="tablist" aria-label="Match sections">
-          {DESKTOP_LEFT_TABS.map((name) => (
+          {desktopLeftTabs.map((name) => (
             <button
               key={name}
               type="button"
               role="tab"
-              aria-selected={(DESKTOP_LEFT_TABS.includes(tab) ? tab : 'feed') === name}
-              className={(DESKTOP_LEFT_TABS.includes(tab) ? tab : 'feed') === name ? 'active' : ''}
+              aria-selected={(desktopLeftTabs.includes(tab) ? tab : 'feed') === name}
+              className={(desktopLeftTabs.includes(tab) ? tab : 'feed') === name ? 'active' : ''}
               onClick={() => setTab(name)}
             >
               {tabLabel(name, auth)}
@@ -71,19 +85,11 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
 
         <div className="match-grid">
           <div className="match-main-col">
-            <div className={tab === 'feed' || !DESKTOP_LEFT_TABS.includes(tab) ? 'show-desktop' : 'hide-desktop'}>
+            <div className={tab === 'feed' || !desktopLeftTabs.includes(tab) ? 'show-desktop' : 'hide-desktop'}>
               {tab === 'feed' && (
-                <Feed
-                  balls={live.balls}
-                  summaries={live.summaries}
-                  status={live.status}
-                  hasMoreOlder={live.hasMoreOlder}
-                  loadingOlder={live.loadingOlder}
-                  onLoadOlder={live.loadOlderBalls}
-                />
-              )}
-              {!DESKTOP_LEFT_TABS.includes(tab) && (
-                <div className="desktop-only">
+                noBallByBall ? (
+                  <StateMessage title="Ball-by-ball not available" detail="Only the match score is provided for this fixture." />
+                ) : (
                   <Feed
                     balls={live.balls}
                     summaries={live.summaries}
@@ -92,6 +98,22 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
                     loadingOlder={live.loadingOlder}
                     onLoadOlder={live.loadOlderBalls}
                   />
+                )
+              )}
+              {!desktopLeftTabs.includes(tab) && (
+                <div className="desktop-only">
+                  {noBallByBall ? (
+                    <StateMessage title="Ball-by-ball not available" detail="Only the match score is provided for this fixture." />
+                  ) : (
+                    <Feed
+                      balls={live.balls}
+                      summaries={live.summaries}
+                      status={live.status}
+                      hasMoreOlder={live.hasMoreOlder}
+                      loadingOlder={live.loadingOlder}
+                      onLoadOlder={live.loadOlderBalls}
+                    />
+                  )}
                 </div>
               )}
             </div>
@@ -101,7 +123,7 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
             {tab === 'ask' && <Ask matchId={matchId} auth={auth} />}
             {tab === 'account' && <Account auth={auth} setAuth={setAuth} setMine={live.setMine} />}
             <div className="mobile-only">
-              {tab === 'predict' && (
+              {showPredict && tab === 'predict' && (
                 <Predict
                   matchId={matchId}
                   match={live.match}
@@ -123,14 +145,16 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
           </div>
 
           <aside className="match-side-col desktop-only" aria-label="Predictions and fan chat">
-            <Predict
-              matchId={matchId}
-              match={live.match}
-              auth={auth}
-              mine={live.mine}
-              leaderboard={live.leaderboard}
-              refreshMine={live.refreshMine}
-            />
+            {showPredict && (
+              <Predict
+                matchId={matchId}
+                match={live.match}
+                auth={auth}
+                mine={live.mine}
+                leaderboard={live.leaderboard}
+                refreshMine={live.refreshMine}
+              />
+            )}
             <Chat
               matchId={matchId}
               auth={auth}
@@ -141,7 +165,7 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
         </div>
       </main>
 
-      <BottomNav tabs={MOBILE_TABS} activeTab={tab} onSelect={setTab} auth={auth} />
+      <BottomNav tabs={mobileTabs} activeTab={tab} onSelect={setTab} auth={auth} />
       <div className="sr-only" aria-live="polite" aria-atomic="true">{live.announced}</div>
     </div>
   );
