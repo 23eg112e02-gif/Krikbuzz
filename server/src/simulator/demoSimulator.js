@@ -53,6 +53,8 @@ export async function bowlOne(delivery = randomDelivery()) {
 
   const firstOfOver = await Match.findOne({ matchId: MATCH_ID }, { startedOver: 1, innings: 1, cycle: 1 }).lean();
   const isNewGame = firstOfOver.cycle !== ball.cycle;
+  // Keep this game and the two before it, so a looping demo cannot fill the database.
+  if (isNewGame) await Ball.deleteMany({ matchId: MATCH_ID, cycle: { $lt: ball.cycle - 2 } });
   // Lock predictions BEFORE the ball exists.
   if (isNewGame || firstOfOver.innings !== ball.innings || firstOfOver.startedOver !== ball.over) {
     await Match.updateOne({ matchId: MATCH_ID }, {

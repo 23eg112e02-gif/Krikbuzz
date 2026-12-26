@@ -150,14 +150,21 @@ export function answerFrom(parsed, all, innings) {
   return answerWithRefs(parsed, all, innings).answer;
 }
 
+const SCOPED = /\b(power ?play|death overs?|(last|first) (over|\d+)|over \d+|\d+(st|nd|rd|th) over)\b/i;
+
 export async function askWithRefs(matchId, question) {
-  if (OUT_OF_SCOPE.test(question)) return { answer: REFUSAL, labels: [] };
+  if (OUT_OF_SCOPE.test(question) || SCOPED.test(question)) return { answer: REFUSAL, labels: [] };
   const parsed = ruleIntent(question) ?? (await modelIntent(question));
   if (!parsed) return { answer: REFUSAL, labels: [] };
   const match = await Match.findOne({ matchId }).lean();
   const all = await Ball.find({ matchId, cycle: match.cycle }).sort({ seq: 1 }).lean();
   const innings = /\bfirst inning/i.test(question) ? 1 : /\bsecond inning/i.test(question) ? 2 : match.innings;
-  return answerWithRefs(parsed, all, innings);
+  const team = TEAMS.map((t) => t.name).find((n) => n.split(' ').some((w) => new RegExp('\\b' + w + '\\b', 'i').test(question)));
+  if (!team) return answerWithRefs(parsed, all, innings);
+  const side = parsed.intent === 'top_wicket_taker' || /\b(taken|took)\b/i.test(question) ? 'bowlingTeam' : 'battingTeam';
+  const pool = all.filter((b) => b[side] === team);
+  if (!pool.length) return { answer: REFUSAL, labels: [] };
+  return answerWithRefs(parsed, pool, pool.at(-1).innings);
 }
 
 export async function ask(matchId, question) {
