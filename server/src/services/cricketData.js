@@ -348,9 +348,8 @@ export async function startCricketData({
       const matchesPayload = await fetchJson(fetchImpl, providerRequest(provider, 'currentMatches', { offset: '0' }));
       const matches = currentMatches(matchesPayload);
       const liveMatch = matches.find(isLiveMatch);
-      if (!liveMatch) {
-        await setSimulator(true);
-      } else {
+      await setSimulator(true);
+      if (liveMatch) {
         let detail = responseData(liveMatch);
         const externalId = liveMatch.id ?? liveMatch.matchId ?? liveMatch.match_id;
         if (!eventList(detail).length && externalId !== undefined) {
@@ -359,7 +358,6 @@ export async function startCricketData({
             : providerRequest(provider, 'match_scorecard', { id: String(externalId) });
           detail = responseData(await fetchJson(fetchImpl, detailRequest));
         }
-        await setSimulator(false);
         leaseHeld = await acquireLease(provider.name);
         if (leaseHeld) await syncLiveMatch(provider, liveMatch, detail);
       }

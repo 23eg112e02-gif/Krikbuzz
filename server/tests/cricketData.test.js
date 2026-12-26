@@ -121,3 +121,40 @@ test('starts the demo simulator and reports a provider failure', async () => {
     await service.stop();
   }
 });
+
+test('keeps the demo simulator running even when the provider returns a live match', async () => {
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  let starts = 0;
+  let stops = 0;
+  const service = await startCricketData({
+    config: { cricketDataKey: 'live-sim-test-key', rapidApiKey: '', simAutostart: true },
+    simulator: {
+      start: () => { starts++; markStarted(); },
+      stop: async () => { stops++; },
+    },
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        data: [{
+          id: 'live-match-1',
+          status: 'Live',
+          matchStarted: true,
+          teams: ['Alpha', 'Beta'],
+          balls: [],
+        }],
+      }),
+    }),
+    intervalMs: 60_000,
+  });
+  try {
+    await Promise.race([
+      started,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('simulator did not stay running')), 2_000)),
+    ]);
+    assert.equal(starts, 1);
+    assert.equal(stops, 0);
+  } finally {
+    await service.stop();
+  }
+});

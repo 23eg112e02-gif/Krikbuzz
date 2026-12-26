@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyBallToMatch, mergeBalls, reconnectDelay, replaySince } from './lib/feed.js';
+import { matchCacheKey, readJson, removeStorage, safeJsonParse, writeJson } from './lib/storage.js';
 
 const MATCH_ID = 'demo';
 const TAB_LIST = ['feed', 'predict', 'chat', 'ask', 'account'];
 
+export function tabLabel(name, auth) {
+  if (name === 'account') return auth ? 'Account' : 'Login';
+  return name[0].toUpperCase() + name.slice(1);
+}
+
 function readAuth() {
-  try { return JSON.parse(localStorage.getItem('krikbuzz-auth')) || null; } catch { return null; }
+  return readJson('krikbuzz-auth', null);
 }
 
 async function api(path, options = {}) {
@@ -33,7 +39,9 @@ export default function App() {
   const [announced, setAnnounced] = useState('');
   const socketRef = useRef(null);
   const reconnectRef = useRef(0);
+  const loadRetryRef = useRef(0);
   const reconnectTimerRef = useRef(null);
+  const loadRetryTimerRef = useRef(null);
   const heldSeqRef = useRef(0);
   const connectRef = useRef(null);
   const loadRef = useRef(null);
@@ -43,7 +51,7 @@ export default function App() {
   const saveMatch = useCallback((nextMatch) => {
     matchRef.current = nextMatch;
     setMatch(nextMatch);
-    localStorage.setItem('krikbuzz-match', JSON.stringify(nextMatch));
+    if (nextMatch?.matchId) writeJson(matchCacheKey('match', nextMatch.matchId), nextMatch);
   }, []);
 
   const handleLiveMessage = useCallback((raw) => {
@@ -56,7 +64,7 @@ export default function App() {
       }
       setBalls((current) => {
         const merged = mergeBalls(current, [raw]);
-        localStorage.setItem('krikbuzz-balls', JSON.stringify(merged.slice(-30)));
+        writeJson(matchCacheKey('balls', MATCH_ID), merged.slice(-30));
         return merged;
       });
       if (isNewBall) {
@@ -83,7 +91,7 @@ export default function App() {
       setStatus('offline');
       return;
     }
-    setStatus(navigator.onLine ? 'reconnecting' : 'offline');
+    setStatus('reconnecting');
     const attempt = reconnectRef.current++;
     const delay = reconnectDelay(attempt);
     reconnectTimerRef.current = window.setTimeout(() => {
@@ -103,18 +111,18 @@ export default function App() {
     const ws = new WebSocket(`${protocol}//${location.host}/ws?matchId=${MATCH_ID}&since=${heldSeqRef.current}`);
     socketRef.current = ws;
     ws.onmessage = (event) => {
-      try {
-        const raw = JSON.parse(event.data);
-        if (raw.type === 'synced') {
-          reconnectRef.current = 0;
-          setStatus('live');
-          if (Number.isInteger(raw.seq_upto)) heldSeqRef.current = Math.max(heldSeqRef.current, raw.seq_upto);
-          return;
-        }
-        handleLiveMessage(raw);
-      } catch {
+      const raw = safeJsonParse(event.data);
+      if (!raw) {
         setLiveError('Received an unreadable live update.');
+        return;
       }
+      if (raw.type === 'synced') {
+        reconnectRef.current = 0;
+        setStatus('live');
+        if (Number.isInteger(raw.seq_upto)) heldSeqRef.current = Math.max(heldSeqRef.current, raw.seq_upto);
+        return;
+      }
+      handleLiveMessage(raw);
     };
     ws.onclose = () => {
       if (socketRef.current !== ws) return;
@@ -128,6 +136,10 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      if (loadRetryTimerRef.current) {
+        clearTimeout(loadRetryTimerRef.current);
+        loadRetryTimerRef.current = null;
+      }
       setStatus('loading');
       setError('');
       try {
@@ -137,6 +149,7 @@ export default function App() {
           api(`/api/matches/${MATCH_ID}/chat`),
         ]);
         if (cancelled) return;
+        loadRetryRef.current = 0;
         saveMatch(matchBody.match);
         setLeaderboard(leaderboardBody.leaderboard);
         setMessages(chatBody.messages);
@@ -147,7 +160,7 @@ export default function App() {
         const recent = mergeBalls([], ballsBody.balls);
         setBalls(recent);
         heldSeqRef.current = recent.at(-1)?.seq ?? Math.max(0, matchBody.match.lastSeq);
-        localStorage.setItem('krikbuzz-balls', JSON.stringify(recent));
+        writeJson(matchCacheKey('balls', MATCH_ID), recent.slice(-30));
         setStatus(navigator.onLine ? 'live' : 'offline');
         setLiveError('');
         if (auth?.token) {
@@ -160,22 +173,33 @@ export default function App() {
         connect();
       } catch (err) {
         if (cancelled) return;
-        const cachedMatch = localStorage.getItem('krikbuzz-match');
-        const cachedBalls = localStorage.getItem('krikbuzz-balls');
-        if (cachedMatch && cachedBalls) {
-          saveMatch(JSON.parse(cachedMatch));
-          setBalls(JSON.parse(cachedBalls));
+        const cachedMatch = readJson(matchCacheKey('match', MATCH_ID));
+        const cachedBalls = readJson(matchCacheKey('balls', MATCH_ID));
+        if (cachedMatch && Array.isArray(cachedBalls)) {
+          saveMatch(cachedMatch);
+          setBalls(cachedBalls);
           setStatus(navigator.onLine ? 'error' : 'offline');
         } else {
-          setStatus('error');
+          setStatus(navigator.onLine ? 'error' : 'offline');
         }
         setError(err.message);
+        if (navigator.onLine && !loadRetryTimerRef.current) {
+          const delay = reconnectDelay(loadRetryRef.current++);
+          loadRetryTimerRef.current = window.setTimeout(() => {
+            loadRetryTimerRef.current = null;
+            if (!cancelled) load();
+          }, delay);
+        }
       }
     }
     loadRef.current = load;
     load();
     return () => {
       cancelled = true;
+      if (loadRetryTimerRef.current) {
+        clearTimeout(loadRetryTimerRef.current);
+        loadRetryTimerRef.current = null;
+      }
       if (loadRef.current === load) loadRef.current = null;
     };
   }, [auth?.token, connect, saveMatch]);
@@ -184,9 +208,14 @@ export default function App() {
     mountedRef.current = true;
     const online = () => {
       reconnectRef.current = 0;
+      loadRetryRef.current = 0;
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
+      }
+      if (loadRetryTimerRef.current) {
+        clearTimeout(loadRetryTimerRef.current);
+        loadRetryTimerRef.current = null;
       }
       const previous = socketRef.current;
       socketRef.current = null;
@@ -208,7 +237,17 @@ export default function App() {
 
   useEffect(() => () => {
     if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+    if (loadRetryTimerRef.current) clearTimeout(loadRetryTimerRef.current);
   }, []);
+
+  const retryLoad = () => {
+    loadRetryRef.current = 0;
+    if (loadRetryTimerRef.current) {
+      clearTimeout(loadRetryTimerRef.current);
+      loadRetryTimerRef.current = null;
+    }
+    loadRef.current?.();
+  };
 
   const score = match?.score || {};
   const connectionLabel = status === 'live' && balls.length === 0 ? 'Waiting for first ball' : status;
@@ -230,8 +269,20 @@ export default function App() {
 
       <main>
         {status === 'loading' && <StateMessage title="Loading live match" />}
-        {status === 'error' && <StateMessage title="Could not load the match" detail={error} />}
-        {status === 'offline' && <StateMessage title="Offline" detail={match ? 'Showing the last synced scorecard.' : 'No cached scorecard is available yet.'} />}
+        {status === 'error' && (
+          <StateMessage
+            title="Could not load the match"
+            detail={error}
+            action={<button type="button" onClick={retryLoad}>Retry</button>}
+          />
+        )}
+        {status === 'offline' && (
+          <StateMessage
+            title="Offline"
+            detail={match ? 'Showing the last synced scorecard.' : 'No cached scorecard is available yet.'}
+            action={navigator.onLine ? <button type="button" onClick={retryLoad}>Retry</button> : null}
+          />
+        )}
         {status === 'reconnecting' && <StateMessage title="Reconnecting" detail="Missed balls are replayed automatically." />}
         {liveError && <StateMessage title="Some live data may be stale" detail={liveError} />}
 
@@ -251,7 +302,7 @@ export default function App() {
       <nav className="tabbar" aria-label="Main sections">
         {TAB_LIST.map((name) => (
           <button key={name} type="button" className={tab === name ? 'active' : ''} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>
-            {name === 'account' ? 'Login' : name[0].toUpperCase() + name.slice(1)}
+            {tabLabel(name, auth)}
           </button>
         ))}
       </nav>
@@ -260,8 +311,14 @@ export default function App() {
   );
 }
 
-function StateMessage({ title, detail }) {
-  return <section className="state-message" role={detail ? 'alert' : 'status'}><strong>{title}</strong>{detail && <span>{detail}</span>}</section>;
+function StateMessage({ title, detail, action }) {
+  return (
+    <section className="state-message" role={detail ? 'alert' : 'status'}>
+      <strong>{title}</strong>
+      {detail && <span>{detail}</span>}
+      {action}
+    </section>
+  );
 }
 
 function Feed({ balls }) {
@@ -428,13 +485,13 @@ function Account({ auth, setAuth, setMine }) {
         method: 'POST',
         body: JSON.stringify(mode === 'signup' ? { name, email, password } : { email, password }),
       });
-      localStorage.setItem('krikbuzz-auth', JSON.stringify(body));
+      writeJson('krikbuzz-auth', body);
       setAuth(body);
     } catch (err) { setError(err.message); }
   }
 
   function logout() {
-    localStorage.removeItem('krikbuzz-auth');
+    removeStorage('krikbuzz-auth');
     setMine([]);
     setAuth(null);
   }
