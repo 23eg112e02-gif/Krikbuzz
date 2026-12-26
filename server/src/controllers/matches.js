@@ -60,6 +60,26 @@ export async function balls(req, res) {
   res.end(']}');
 }
 
+export async function ballsPage(req, res) {
+  const limitRaw = req.query.limit === undefined ? 30 : Number(req.query.limit);
+  if (!Number.isInteger(limitRaw) || limitRaw < 1 || limitRaw > 100) {
+    return res.status(400).json({ error: 'limit must be an integer from 1 to 100' });
+  }
+  const query = { matchId: req.match.matchId };
+  if (req.query.before !== undefined && req.query.before !== '') {
+    const before = Number(req.query.before);
+    if (!Number.isInteger(before) || before < 1) {
+      return res.status(400).json({ error: 'before must be a positive integer' });
+    }
+    query.seq = { $lt: before };
+  }
+  const rows = await Ball.find(query).sort({ seq: -1 }).limit(limitRaw + 1).lean();
+  const hasMore = rows.length > limitRaw;
+  const page = rows.slice(0, limitRaw).reverse();
+  const nextBefore = hasMore && page.length ? page[0].seq : null;
+  res.json({ balls: page.map(toBallMessage), hasMore, nextBefore });
+}
+
 export async function summaries(req, res) {
   res.json({ summaries: await Summary.find({ matchId: req.match.matchId }, { _id: 0, __v: 0 }).sort({ cycle: -1, innings: -1 }).limit(2).lean() });
 }

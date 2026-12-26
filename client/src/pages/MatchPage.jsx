@@ -72,10 +72,26 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
         <div className="match-grid">
           <div className="match-main-col">
             <div className={tab === 'feed' || !DESKTOP_LEFT_TABS.includes(tab) ? 'show-desktop' : 'hide-desktop'}>
-              {tab === 'feed' && <Feed balls={live.balls} status={live.status} />}
+              {tab === 'feed' && (
+                <Feed
+                  balls={live.balls}
+                  summaries={live.summaries}
+                  status={live.status}
+                  hasMoreOlder={live.hasMoreOlder}
+                  loadingOlder={live.loadingOlder}
+                  onLoadOlder={live.loadOlderBalls}
+                />
+              )}
               {!DESKTOP_LEFT_TABS.includes(tab) && (
                 <div className="desktop-only">
-                  <Feed balls={live.balls} status={live.status} />
+                  <Feed
+                    balls={live.balls}
+                    summaries={live.summaries}
+                    status={live.status}
+                    hasMoreOlder={live.hasMoreOlder}
+                    loadingOlder={live.loadingOlder}
+                    onLoadOlder={live.loadOlderBalls}
+                  />
                 </div>
               )}
             </div>

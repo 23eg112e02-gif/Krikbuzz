@@ -23,6 +23,7 @@ export function routes() {
   r.get('/matches', matches.list);
   r.get('/matches/:id', m, matches.get);
   r.get('/matches/:id/balls', m, matches.balls);
+  r.get('/matches/:id/balls/page', m, matches.ballsPage);
   r.get('/matches/:id/summary', m, matches.summaries);
   r.get('/matches/:id/scorecard', m, cricketDataLimit, matches.scorecard);
   r.post('/matches/:id/simulate', requireAuth, requireAdmin, m, matches.simulate);

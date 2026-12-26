@@ -45,6 +45,14 @@ test('prediction locks, rejects duplicates, scores after the over', async () => 
 test('balls since seq, scorecard and ask', async () => {
   const { balls } = (await t.api('/api/matches/demo/balls?since=2')).body;
   assert.deepEqual(balls.map((b) => b.seq), range(3, 7));
+  const page1 = (await t.api('/api/matches/demo/balls/page?limit=3')).body;
+  assert.deepEqual(page1.balls.map((b) => b.seq), [5, 6, 7]);
+  assert.equal(page1.hasMore, true);
+  assert.equal(page1.nextBefore, 5);
+  const page2 = (await t.api(`/api/matches/demo/balls/page?before=${page1.nextBefore}&limit=3`)).body;
+  assert.deepEqual(page2.balls.map((b) => b.seq), [2, 3, 4]);
+  assert.equal(page2.hasMore, true);
+  assert.equal(page2.nextBefore, 2);
   const { matches } = (await t.api('/api/matches')).body;
   assert.deepEqual([matches[0].score.runs, matches[0].score.overs], [7, '1.0']);
   const ask = async (question) => (await t.api('/api/matches/demo/ask', { token: fan.token, body: { question } })).body.answer;

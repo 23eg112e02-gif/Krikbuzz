@@ -16,6 +16,8 @@ export function useLiveMatch({ matchId, auth }) {
   const [announced, setAnnounced] = useState('');
   const [eventFlash, setEventFlash] = useState(null);
   const [scorecardRefreshToken, setScorecardRefreshToken] = useState(0);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
 
   const socketRef = useRef(null);
   const reconnectRef = useRef(0);
@@ -192,6 +194,7 @@ export function useLiveMatch({ matchId, auth }) {
         if (cancelled) return;
         const recent = mergeBalls([], ballsBody.balls || []);
         setBalls(recent);
+        setHasMoreOlder((recent[0]?.seq ?? 1) > 1);
         heldSeqRef.current = recent.at(-1)?.seq ?? Math.max(0, matchBody.match.lastSeq || 0);
         writeJson(matchCacheKey('balls', matchId), recent.slice(-30));
         setStatus(navigator.onLine ? 'live' : 'offline');
@@ -302,6 +305,28 @@ export function useLiveMatch({ matchId, auth }) {
     setMessages((current) => [...current.filter((item) => item.id !== message.id), message]);
   }, []);
 
+  const loadOlderBalls = useCallback(async () => {
+    if (loadingOlder || !balls.length) return [];
+    const oldest = balls[0].seq;
+    if (oldest <= 1) {
+      setHasMoreOlder(false);
+      return [];
+    }
+    setLoadingOlder(true);
+    try {
+      const body = await api(`/api/matches/${encodeURIComponent(matchId)}/balls/page?before=${oldest}&limit=30`);
+      const older = body.balls || [];
+      setBalls((current) => mergeBalls(older, current));
+      setHasMoreOlder(Boolean(body.hasMore));
+      return older;
+    } catch (err) {
+      setLiveError(`Could not load older commentary: ${err.message}`);
+      return [];
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [balls, loadingOlder, matchId]);
+
   return {
     match,
     balls,
@@ -317,6 +342,9 @@ export function useLiveMatch({ matchId, auth }) {
     announced,
     eventFlash,
     scorecardRefreshToken,
+    hasMoreOlder,
+    loadingOlder,
+    loadOlderBalls,
     retryLoad,
     refreshMine,
     appendMessage,

@@ -1,10 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 
 export function Chat({ matchId, auth, messages, onSent }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const listRef = useRef(null);
+  const stickBottomRef = useRef(true);
+
+  const handleScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    stickBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+  };
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || !stickBottomRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages.length]);
 
   async function submit(event) {
     event.preventDefault();
@@ -16,6 +30,7 @@ export function Chat({ matchId, auth, messages, onSent }) {
         method: 'POST',
         body: JSON.stringify({ text }),
       });
+      stickBottomRef.current = true;
       onSent(body.message);
       setText('');
     } catch (err) {
@@ -31,7 +46,7 @@ export function Chat({ matchId, auth, messages, onSent }) {
         <h1 id="chat-heading">Fan Chat</h1>
         <span className="pill tabular">{messages.length}</span>
       </div>
-      <div className="chat-list" aria-live="polite">
+      <div ref={listRef} onScroll={handleScroll} className="chat-list" aria-live="polite">
         {messages.length === 0 ? (
           <p className="muted small">No chat messages yet.</p>
         ) : (
