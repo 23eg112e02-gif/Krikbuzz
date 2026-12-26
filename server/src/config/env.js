@@ -14,6 +14,7 @@ export const env = {
   adminPassword: process.env.ADMIN_PASSWORD || '',
   simAutostart: process.env.SIM_AUTOSTART !== 'false',
   ballMs: Math.min(num(process.env.BALL_INTERVAL_MS, 2500), 2900),
+  inningsBreakMs: num(process.env.INNINGS_BREAK_MS, 5000),
   oversPerInnings: num(process.env.OVERS_PER_INNINGS, 20),
   groqKey: process.env.GROQ_API_KEY || '',
   groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',

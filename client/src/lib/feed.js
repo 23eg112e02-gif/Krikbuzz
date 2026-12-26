@@ -44,5 +44,9 @@ export function applyBallToMatch(match, ball) {
     score: ball.score ?? match.score,
     lastSeq: Math.max(match.lastSeq ?? 0, ball.seq ?? 0),
     nextPredictableOver,
+    inningsComplete: Boolean(ball.inningsComplete),
+    inningsBreak: ball.inningsBreak !== undefined ? Boolean(ball.inningsBreak) : Boolean(ball.inningsComplete && ball.innings === 1),
+    result: ball.result !== undefined ? ball.result : (ball.inningsComplete && ball.innings === 2 ? match.result : null),
+    header: ball.header ?? match.header,
   };
 }

@@ -7,6 +7,7 @@ import { publish } from '../services/bus.js';
 import { scoreOver, scorePending, voidUnplayed } from '../services/predictionScoring.js';
 import { summarizeInnings } from '../services/ai/summary.js';
 import { enqueueCommentary, sweepPending } from '../workers/commentaryQueue.js';
+import { computeHeader, computeResult } from '../services/matchStats.js';
 
 export const MATCH_ID = 'demo';
 const ME = randomUUID();
@@ -51,10 +52,13 @@ export async function bowlOne(delivery = randomDelivery()) {
   const { state: after, ball } = applyDelivery(state, delivery, env.oversPerInnings);
 
   const firstOfOver = await Match.findOne({ matchId: MATCH_ID }, { startedOver: 1, innings: 1, cycle: 1 }).lean();
+  const isNewGame = firstOfOver.cycle !== ball.cycle;
   // Lock predictions BEFORE the ball exists.
-  if (firstOfOver.cycle !== ball.cycle || firstOfOver.innings !== ball.innings || firstOfOver.startedOver !== ball.over) {
+  if (isNewGame || firstOfOver.innings !== ball.innings || firstOfOver.startedOver !== ball.over) {
     await Match.updateOne({ matchId: MATCH_ID }, {
       cycle: ball.cycle, innings: ball.innings, startedOver: ball.over, inningsComplete: false,
+      inningsBreak: false,
+      ...(isNewGame ? { result: null } : {}),
       battingTeam: ball.battingTeam, bowlingTeam: ball.bowlingTeam,
     });
   }
@@ -62,9 +66,24 @@ export async function bowlOne(delivery = randomDelivery()) {
   const { lastSeq } = await Match.findOneAndUpdate({ matchId: MATCH_ID }, { $inc: { lastSeq: 1 } }, { returnDocument: 'after' }).lean();
   const doc = (await Ball.create({ ...ball, matchId: MATCH_ID, seq: lastSeq })).toObject();
   state = after; // only after the write succeeded
-  await Match.updateOne({ matchId: MATCH_ID }, { score: ball.score, inningsComplete: ball.inningsComplete });
 
-  await publish('ball', MATCH_ID, doc);
+  const inningsBalls = await Ball.find({ matchId: MATCH_ID, cycle: ball.cycle, innings: ball.innings }).sort({ seq: 1 }).lean();
+  const header = computeHeader(inningsBalls, { maxOvers: env.oversPerInnings, target: ball.score.target });
+  const inningsBreak = Boolean(ball.inningsComplete && ball.innings === 1);
+  let result = null;
+  if (ball.inningsComplete && ball.innings === 2) {
+    const inn1Balls = await Ball.find({ matchId: MATCH_ID, cycle: ball.cycle, innings: 1 }).sort({ seq: 1 }).lean();
+    result = computeResult(inn1Balls, inningsBalls);
+  }
+
+  await Match.updateOne({ matchId: MATCH_ID }, {
+    score: ball.score,
+    inningsComplete: ball.inningsComplete,
+    inningsBreak,
+    ...(ball.inningsComplete && ball.innings === 2 ? { result } : isNewGame ? { result: null } : {}),
+  });
+
+  await publish('ball', MATCH_ID, { ...doc, header, inningsBreak, result });
   enqueueCommentary(doc);
   // Follow-up work must not delay the next ball.
   if (ball.overComplete) {
@@ -78,16 +97,18 @@ export async function bowlOne(delivery = randomDelivery()) {
 
 async function tick() {
   const started = Date.now();
+  let delay = env.ballMs;
   try {
     if (await holdLease()) {
       if (!state) { state = await recover(); await scorePending(MATCH_ID); await sweepPending(MATCH_ID); }
-      await bowlOne();
+      const doc = await bowlOne();
+      if (doc.inningsComplete) delay = Math.max(env.ballMs, env.inningsBreakMs);
     } else state = null; // follower: recover again if we take over
   } catch (e) {
     console.error('simulator', e.message);
     state = null;
   }
-  if (running) timer = setTimeout(tick, Math.max(0, env.ballMs - (Date.now() - started)));
+  if (running) timer = setTimeout(tick, Math.max(0, delay - (Date.now() - started)));
 }
 
 export function startSimulator() {

@@ -21,6 +21,8 @@ export const Match = model('Match', new Schema({
   score: { type: Object, default: () => ({ runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0, target: null }) },
   startedOver: { type: Number, default: 0 },    // highest over that has had a delivery
   inningsComplete: { type: Boolean, default: false },
+  inningsBreak: { type: Boolean, default: false },
+  result: { type: Object, default: null },
   lastSeq: { type: Number, default: 0 },
 }, { minimize: false }));
 

@@ -401,6 +401,112 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 .sb-metric-label { color: var(--text-muted); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 
+.result-banner,
+.break-banner {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.break-banner {
+  border-color: var(--six);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.chase-line {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--accent);
+}
+.sb-live-grid {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.sb-players-table-wrap { overflow-x: auto; }
+.mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+}
+.mini-table th,
+.mini-table td {
+  padding: 5px 6px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.mini-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.mini-table th:first-child,
+.mini-table td:first-child { text-align: left; padding-left: 0; }
+.mini-table td:last-child,
+.mini-table th:last-child { padding-right: 0; }
+.mini-table tbody tr:last-child td { border-bottom: 0; }
+.player-cell { font-weight: 600; max-width: 135px; overflow: hidden; text-overflow: ellipsis; }
+.italic { font-style: italic; }
+
+.sb-bowler-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+}
+.sb-bowler-label,
+.sb-over-label {
+  color: var(--text-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.sb-over-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.over-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.over-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.over-chip-dot { color: var(--text-muted); }
+.over-chip-four { background: var(--four-bg); color: var(--four-fg); border-color: transparent; }
+.over-chip-six { background: var(--six-bg); color: var(--six-fg); border-color: transparent; }
+.over-chip-wicket { background: var(--wicket-bg); color: var(--wicket-fg); border-color: transparent; }
+.over-chip-wide,
+.over-chip-noball { background: var(--extra-bg); color: var(--extra-fg); border-color: transparent; }
+.sb-foot-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+}
+
 /* State Banner */
 .state-banner {
   display: flex;

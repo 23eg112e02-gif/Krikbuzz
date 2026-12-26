@@ -3,6 +3,8 @@ import { env } from '../config/env.js';
 import { toBallMessage } from '../websocket/hub.js';
 import { startSimulator } from '../simulator/demoSimulator.js';
 import { cricketDataProvider, fetchCricketDataResource } from '../services/cricketData.js';
+import { buildScorecard, computeHeader, computeResult } from '../services/matchStats.js';
+import { TEAMS } from '../simulator/engine.js';
 
 // The one over a fan can predict right now: the next one that has not started.
 export function nextOver(m) {
@@ -15,6 +17,9 @@ const view = (m) => ({
   id: m.matchId, matchId: m.matchId, status: m.status, teams: m.teams, game: m.cycle, innings: m.innings,
   battingTeam: m.battingTeam, bowlingTeam: m.bowlingTeam, score: m.score, lastSeq: m.lastSeq,
   oversPerInnings: env.oversPerInnings, nextPredictableOver: nextOver(m),
+  inningsComplete: Boolean(m.inningsComplete),
+  inningsBreak: Boolean(m.inningsBreak),
+  result: m.result ?? null,
 });
 
 export async function loadMatch(req, res, next) {
@@ -24,7 +29,18 @@ export async function loadMatch(req, res, next) {
 }
 
 export const list = async (_req, res) => res.json({ matches: (await Match.find().lean()).map(view) });
-export const get = (req, res) => res.json({ match: view(req.match) });
+
+export async function get(req, res) {
+  const m = req.match;
+  const gameBalls = await Ball.find({ matchId: m.matchId, cycle: m.cycle }).sort({ seq: 1 }).lean();
+  const inningsBalls = gameBalls.filter((b) => b.innings === m.innings);
+  const header = computeHeader(inningsBalls, { maxOvers: env.oversPerInnings, target: m.score?.target ?? null });
+  let result = m.result ?? null;
+  if (!result && m.inningsComplete && m.innings === 2) {
+    result = computeResult(gameBalls.filter((b) => b.innings === 1), inningsBalls);
+  }
+  res.json({ match: { ...view(m), header, result } });
+}
 
 // Streams, so "every ball after seq" never loads days of play into memory.
 export async function balls(req, res) {

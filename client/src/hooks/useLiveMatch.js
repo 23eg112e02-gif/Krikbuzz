@@ -125,6 +125,9 @@ export function useLiveMatch({ matchId, auth }) {
         reconnectRef.current = 0;
         setStatus('live');
         if (Number.isInteger(raw.seq_upto)) heldSeqRef.current = Math.max(heldSeqRef.current, raw.seq_upto);
+        api(`/api/matches/${encodeURIComponent(matchId)}`)
+          .then((body) => { if (mountedRef.current && body?.match) saveMatch(body.match); })
+          .catch(() => {});
         return;
       }
       handleLiveMessage(raw);

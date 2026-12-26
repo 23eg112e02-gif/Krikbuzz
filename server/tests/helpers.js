@@ -4,6 +4,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 // Set at import time: config/env.js reads these once, when the app modules load.
 process.env.ADMIN_EMAIL = 'admin@test.io';
 process.env.ADMIN_PASSWORD = 'admin-pass';
+process.env.INNINGS_BREAK_MS = '0';
 
 export async function boot() {
   const mongo = process.env.MONGODB_TEST_URI ? null : await MongoMemoryServer.create();
