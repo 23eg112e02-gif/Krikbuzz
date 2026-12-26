@@ -9,6 +9,7 @@ import { Predict } from '../components/Predict.jsx';
 import { Chat } from '../components/Chat.jsx';
 import { Ask } from '../components/Ask.jsx';
 import { Account } from '../components/Account.jsx';
+import { MissedBanner } from '../components/MissedBanner.jsx';
 import { useLiveMatch } from '../hooks/useLiveMatch.js';
 import { canPredictMatch } from '../lib/router.js';
 
@@ -44,6 +45,10 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme, onBack
 
       <main className="page-container">
         <Scoreboard match={live.match} status={live.status} eventFlash={live.eventFlash} />
+
+        {live.missedSummary && (
+          <MissedBanner summary={live.missedSummary} onDismiss={live.dismissMissed} />
+        )}
 
         {live.status === 'error' && (
           <StateMessage

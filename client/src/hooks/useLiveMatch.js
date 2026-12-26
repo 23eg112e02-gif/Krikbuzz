@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyBallToMatch, mergeBalls, reconnectDelay, replaySince } from '../lib/feed.js';
 import { api } from '../lib/api.js';
 import { matchCacheKey, readJson, safeJsonParse, writeJson } from '../lib/storage.js';
+import { readLastSeen, shouldShowMissed, summarizeMissed, writeLastSeen } from '../lib/missed.js';
 
 export function useLiveMatch({ matchId, auth }) {
   const [match, setMatch] = useState(null);
@@ -18,6 +19,7 @@ export function useLiveMatch({ matchId, auth }) {
   const [scorecardRefreshToken, setScorecardRefreshToken] = useState(0);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
+  const [missedSummary, setMissedSummary] = useState(null);
 
   const socketRef = useRef(null);
   const reconnectRef = useRef(0);
@@ -51,6 +53,7 @@ export function useLiveMatch({ matchId, auth }) {
       const isNewBall = Number.isInteger(raw.seq) && raw.seq > heldSeqRef.current;
       if (isNewBall) {
         heldSeqRef.current = raw.seq;
+        writeLastSeen(matchId, raw.seq);
         const nextMatch = applyBallToMatch(matchRef.current, raw);
         if (nextMatch) saveMatch(nextMatch);
       }
@@ -162,6 +165,7 @@ export function useLiveMatch({ matchId, auth }) {
     setLeaderboard([]);
     setSummaries([]);
     setMine([]);
+    setMissedSummary(null);
   }, [matchId]);
 
   useEffect(() => {
@@ -195,8 +199,21 @@ export function useLiveMatch({ matchId, auth }) {
         const recent = mergeBalls([], ballsBody.balls || []);
         setBalls(recent);
         setHasMoreOlder((recent[0]?.seq ?? 1) > 1);
-        heldSeqRef.current = recent.at(-1)?.seq ?? Math.max(0, matchBody.match.lastSeq || 0);
+        const latestSeq = recent.at(-1)?.seq ?? Math.max(0, matchBody.match.lastSeq || 0);
+        heldSeqRef.current = latestSeq;
         writeJson(matchCacheKey('balls', matchId), recent.slice(-30));
+
+        const prevSeen = readLastSeen(matchId);
+        if (shouldShowMissed(prevSeen, latestSeq)) {
+          api(`${matchPath}/balls?since=${prevSeen.seq}`)
+            .then((missedBody) => {
+              if (cancelled) return;
+              const recap = summarizeMissed(missedBody.balls || [], prevSeen.seq);
+              if (recap) setMissedSummary(recap);
+            })
+            .catch(() => {});
+        }
+        writeLastSeen(matchId, latestSeq);
         setStatus(navigator.onLine ? 'live' : 'offline');
         setLiveError('');
         if (auth?.token) {
@@ -344,6 +361,8 @@ export function useLiveMatch({ matchId, auth }) {
     scorecardRefreshToken,
     hasMoreOlder,
     loadingOlder,
+    missedSummary,
+    dismissMissed: () => setMissedSummary(null),
     loadOlderBalls,
     retryLoad,
     refreshMine,
