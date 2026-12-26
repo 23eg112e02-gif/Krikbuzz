@@ -20,6 +20,7 @@ export function useLiveMatch({ matchId, auth }) {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [missedSummary, setMissedSummary] = useState(null);
+  const [lastScoredOver, setLastScoredOver] = useState(null);
 
   const socketRef = useRef(null);
   const reconnectRef = useRef(0);
@@ -86,9 +87,17 @@ export function useLiveMatch({ matchId, auth }) {
     } else if (raw.type === 'chat') {
       setMessages((current) => [...current.filter((item) => item.id !== raw.id), raw]);
     } else if (raw.type === 'leaderboard') {
+      if (raw.over != null) {
+        setLastScoredOver({ cycle: raw.cycle, innings: raw.innings, over: raw.over, runs: raw.runs });
+      }
       api(`/api/matches/${encodeURIComponent(matchId)}/leaderboard`)
         .then((body) => { setLeaderboard(body.leaderboard); setLiveError(''); })
         .catch((err) => setLiveError(`Leaderboard refresh failed: ${err.message}`));
+      if (auth?.token) {
+        api(`/api/matches/${encodeURIComponent(matchId)}/predictions/me`)
+          .then((body) => { if (mountedRef.current) setMine(body.predictions || []); })
+          .catch(() => {});
+      }
     } else if (raw.type === 'summary') {
       setSummaries((current) => [
         { cycle: raw.cycle, innings: raw.innings, headline: raw.headline, highlights: raw.highlights || [] },
@@ -96,7 +105,7 @@ export function useLiveMatch({ matchId, auth }) {
       ].slice(0, 2));
       setAnnounced(`Innings summary: ${raw.headline}`);
     }
-  }, [matchId, saveMatch, triggerFlash]);
+  }, [auth?.token, matchId, saveMatch, triggerFlash]);
 
   const scheduleReconnect = useCallback(() => {
     if (!mountedRef.current || reconnectTimerRef.current) return;
@@ -166,6 +175,7 @@ export function useLiveMatch({ matchId, auth }) {
     setSummaries([]);
     setMine([]);
     setMissedSummary(null);
+    setLastScoredOver(null);
   }, [matchId]);
 
   useEffect(() => {
@@ -362,6 +372,7 @@ export function useLiveMatch({ matchId, auth }) {
     hasMoreOlder,
     loadingOlder,
     missedSummary,
+    lastScoredOver,
     dismissMissed: () => setMissedSummary(null),
     loadOlderBalls,
     retryLoad,

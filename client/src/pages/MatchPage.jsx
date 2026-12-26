@@ -135,6 +135,7 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme, onBack
                   auth={auth}
                   mine={live.mine}
                   leaderboard={live.leaderboard}
+                  lastScoredOver={live.lastScoredOver}
                   refreshMine={live.refreshMine}
                 />
               )}
@@ -157,6 +158,7 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme, onBack
                 auth={auth}
                 mine={live.mine}
                 leaderboard={live.leaderboard}
+                lastScoredOver={live.lastScoredOver}
                 refreshMine={live.refreshMine}
               />
             )}

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
+import { buildPredictionReveal, computeStreak } from '../lib/predictions.js';
 
-export function Predict({ matchId, match, auth, mine, leaderboard, refreshMine }) {
+export function Predict({ matchId, match, auth, mine, leaderboard, lastScoredOver, refreshMine }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [bucket, setBucket] = useState('6-10');
@@ -10,6 +11,8 @@ export function Predict({ matchId, match, auth, mine, leaderboard, refreshMine }
     item.cycle === open.cycle && item.innings === open.innings && item.over === open.over
   );
   const totalPoints = mine.reduce((sum, item) => sum + Number(item.points || 0), 0);
+  const streak = computeStreak(mine);
+  const reveal = auth ? buildPredictionReveal(mine, lastScoredOver) : null;
 
   async function submit(event) {
     event.preventDefault();
@@ -44,8 +47,19 @@ export function Predict({ matchId, match, auth, mine, leaderboard, refreshMine }
       )}
       {auth && mine.length > 0 && (
         <div className="stat-strip tabular">
-          <span>My points</span>
-          <strong>{totalPoints} pts</strong>
+          <span>My points: <strong>{totalPoints} pts</strong></span>
+          <span>Streak: <strong>{streak}</strong></span>
+        </div>
+      )}
+      {reveal && (
+        <div className={`reveal-card reveal-${reveal.outcome} tabular`} role="status">
+          <div className="reveal-head">
+            <strong>Over {reveal.over} Result</strong>
+            <span className="reveal-pts">+{reveal.points} pts</span>
+          </div>
+          <p className="reveal-body">
+            Actual: <strong>{reveal.actualRuns} runs</strong> · Your pick: <strong>{reveal.bucket}</strong> · Streak: <strong>{reveal.streak}</strong>
+          </p>
         </div>
       )}
       {auth ? (
