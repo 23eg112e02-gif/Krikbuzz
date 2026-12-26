@@ -212,7 +212,7 @@ export function Feed({
             type="button"
             className="btn load-older-btn"
             disabled={loadingOlder}
-            onClick={onLoadOlder}
+            onClick={() => onLoadOlder()}
           >
             {loadingOlder ? 'Loading older balls...' : 'Load older'}
           </button>

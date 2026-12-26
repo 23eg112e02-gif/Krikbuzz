@@ -81,9 +81,11 @@ export function useLiveMatch({ matchId, auth }) {
         }
       }
     } else if (raw.type === 'commentary') {
-      setBalls((current) =>
-        current.map((ball) => (ball.seq === raw.ballSeq ? { ...ball, commentary: raw.commentary, liveCommentary: raw.commentary } : ball))
-      );
+      setBalls((current) => {
+        const updated = current.map((ball) => (ball.seq === raw.ballSeq ? { ...ball, commentary: raw.commentary, liveCommentary: raw.commentary } : ball));
+        writeJson(matchCacheKey('balls', matchId), updated.slice(-30));
+        return updated;
+      });
     } else if (raw.type === 'chat') {
       setMessages((current) => [...current.filter((item) => item.id !== raw.id), raw]);
     } else if (raw.type === 'leaderboard') {
@@ -332,13 +334,13 @@ export function useLiveMatch({ matchId, auth }) {
     setMessages((current) => [...current.filter((item) => item.id !== message.id), message]);
   }, []);
 
-  const loadOlderBalls = useCallback(async () => {
-    if (loadingOlder || !balls.length) return [];
-    const oldest = balls[0].seq;
-    if (oldest <= 1) {
+  const loadOlderBalls = useCallback(async (beforeOverride = null) => {
+    const oldest = beforeOverride ?? balls[0]?.seq;
+    if (!oldest || oldest <= 1) {
       setHasMoreOlder(false);
       return [];
     }
+    if (loadingOlder && beforeOverride === null) return [];
     setLoadingOlder(true);
     try {
       const body = await api(`/api/matches/${encodeURIComponent(matchId)}/balls/page?before=${oldest}&limit=30`);

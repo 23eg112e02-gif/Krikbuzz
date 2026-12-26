@@ -24,11 +24,13 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme, onBack
     setTab('feed');
     setHighlightedLabel(label);
     let found = live.balls.some((b) => b.label === label);
+    let cursor = live.balls[0]?.seq ?? null;
     let attempts = 0;
-    while (!found && attempts < 5 && live.hasMoreOlder) {
-      const older = await live.loadOlderBalls();
+    while (!found && attempts < 5 && cursor && cursor > 1) {
+      const older = await live.loadOlderBalls(cursor);
       attempts += 1;
       if (!older.length) break;
+      cursor = older[0].seq;
       found = older.some((b) => b.label === label);
     }
     window.setTimeout(() => {
