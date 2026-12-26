@@ -3,7 +3,7 @@ import { env } from '../config/env.js';
 import { toBallMessage } from '../websocket/hub.js';
 import { startSimulator } from '../simulator/demoSimulator.js';
 import { cricketDataProvider, fetchCricketDataResource } from '../services/cricketData.js';
-import { buildScorecard, computeHeader, computeResult } from '../services/matchStats.js';
+import { buildGraphData, buildScorecard, computeHeader, computeResult } from '../services/matchStats.js';
 import { TEAMS } from '../simulator/engine.js';
 
 // The one over a fan can predict right now: the next one that has not started.
@@ -82,6 +82,11 @@ export async function ballsPage(req, res) {
 
 export async function summaries(req, res) {
   res.json({ summaries: await Summary.find({ matchId: req.match.matchId }, { _id: 0, __v: 0 }).sort({ cycle: -1, innings: -1 }).limit(2).lean() });
+}
+
+export async function graphs(req, res) {
+  const gameBalls = await Ball.find({ matchId: req.match.matchId, cycle: req.match.cycle }).sort({ seq: 1 }).lean();
+  res.json(buildGraphData(gameBalls, { maxOvers: env.oversPerInnings }));
 }
 
 export async function scorecard(req, res) {

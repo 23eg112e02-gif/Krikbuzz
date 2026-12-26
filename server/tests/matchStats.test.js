@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyDelivery, newInnings, nextState, randomDelivery, TEAMS } from '../src/simulator/engine.js';
-import { buildScorecard, computeHeader, computeResult } from '../src/services/matchStats.js';
+import { buildGraphData, buildScorecard, computeHeader, computeResult } from '../src/services/matchStats.js';
 
 function play(deliveries, { maxOvers = 20, cycle = 1, innings = 1, target = null } = {}) {
   let s = newInnings(cycle, innings, target);
@@ -167,4 +167,20 @@ test('buildScorecard matches ball.score across 3500 simulated deliveries', () =>
       assert.equal(innCard.batting.length + innCard.yetToBat.length, 11);
     }
   }
+});
+
+test('buildGraphData computes runs per over, wickets, and cumulative worm progression', () => {
+  const inn1 = play([
+    ...Array(6).fill({ extraType: null, runsBatter: 1, extras: 0, wicket: false }), // over 1: 6 runs
+    { extraType: null, runsBatter: 4, extras: 0, wicket: false },
+    { extraType: null, runsBatter: 0, extras: 0, wicket: true },
+    ...Array(4).fill({ extraType: null, runsBatter: 2, extras: 0, wicket: false }), // over 2: 12 runs, 1 wkt
+  ], { maxOvers: 2, innings: 1 });
+  const data = buildGraphData(inn1.balls, { maxOvers: 2 });
+  assert.equal(data.game, 1);
+  assert.equal(data.innings.length, 1);
+  assert.deepEqual(data.innings[0].overs, [
+    { over: 1, runs: 6, wickets: 0, cumulativeRuns: 6 },
+    { over: 2, runs: 12, wickets: 1, cumulativeRuns: 18 },
+  ]);
 });

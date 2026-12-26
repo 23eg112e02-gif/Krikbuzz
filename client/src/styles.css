@@ -927,6 +927,19 @@ textarea { min-height: 76px; resize: vertical; }
 .reveal-pts { font-weight: 800; }
 .reveal-body { margin: 4px 0 0; font-size: var(--text-xs); }
 
+/* Graphs Tab */
+.graphs-tab { display: grid; gap: var(--space-4); }
+.graph-card { display: grid; gap: var(--space-2); }
+.graph-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.graph-head h2 { margin: 0; font-size: var(--text-md); }
+.chart-svg { width: 100%; height: auto; display: block; border-radius: var(--radius-md); background: var(--bg-elevated); padding: 4px; }
+.svg-label { fill: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.worm-legend { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-xs); }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-swatch { width: 10px; height: 10px; border-radius: 3px; }
+.chart-alt { font-size: var(--text-xs); color: var(--text-muted); }
+.chart-alt summary { cursor: pointer; padding: 4px 0; font-weight: 600; }
+
 /* Mobile Bottom Nav */
 .bottom-nav {
   position: fixed;
@@ -945,15 +958,19 @@ textarea { min-height: 76px; resize: vertical; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   min-height: 58px;
-  padding: 6px 2px;
+  padding: 6px 1px;
   border: 0;
   background: transparent;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 .bottom-nav button.active {

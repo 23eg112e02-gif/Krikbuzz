@@ -402,3 +402,40 @@ export function buildScorecard(gameBalls, { teams = [] } = {}) {
 
   return { game, innings: inningsList };
 }
+
+/**
+ * Pure per-over runs, wickets, and cumulative worm progression for the current game.
+ * Contains strictly factual ball aggregates (no win probability).
+ */
+export function buildGraphData(gameBalls, { maxOvers = 20 } = {}) {
+  if (!gameBalls || !gameBalls.length) return { game: null, oversPerInnings: maxOvers, innings: [] };
+  const game = gameBalls[0].cycle ?? 1;
+  const byInnings = new Map();
+  for (const b of gameBalls) {
+    const inn = b.innings ?? 1;
+    if (!byInnings.has(inn)) byInnings.set(inn, { innings: inn, team: b.battingTeam, overMap: new Map() });
+    const entry = byInnings.get(inn);
+    entry.team = b.battingTeam ?? entry.team;
+    if (!entry.overMap.has(b.over)) {
+      entry.overMap.set(b.over, { over: b.over, runs: 0, wickets: 0, cumulativeRuns: 0 });
+    }
+    const ov = entry.overMap.get(b.over);
+    ov.runs += b.totalRuns ?? 0;
+    if (b.wicket) ov.wickets += 1;
+  }
+
+  const innings = [...byInnings.values()]
+    .sort((a, b) => a.innings - b.innings)
+    .map((entry) => {
+      let running = 0;
+      const overs = [...entry.overMap.values()]
+        .sort((a, b) => a.over - b.over)
+        .map((ov) => {
+          running += ov.runs;
+          return { ...ov, cumulativeRuns: running };
+        });
+      return { innings: entry.innings, team: entry.team, overs };
+    });
+
+  return { game, oversPerInnings: maxOvers, innings };
+}

@@ -5,6 +5,7 @@ import { StateMessage } from '../components/StateMessage.jsx';
 import { BottomNav, tabLabel } from '../components/BottomNav.jsx';
 import { Feed } from '../components/Feed.jsx';
 import { ScorecardTab } from '../components/ScorecardTab.jsx';
+import { GraphsTab } from '../components/GraphsTab.jsx';
 import { Predict } from '../components/Predict.jsx';
 import { Chat } from '../components/Chat.jsx';
 import { Ask } from '../components/Ask.jsx';
@@ -20,9 +21,9 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme, onBack
   const noBallByBall = matchId !== 'demo' && live.match && Number(live.match.lastSeq || 0) === 0 && live.balls.length === 0;
 
   const mobileTabs = showPredict
-    ? ['feed', 'scorecard', 'predict', 'chat', 'ask', 'account']
-    : ['feed', 'scorecard', 'chat', 'ask', 'account'];
-  const desktopLeftTabs = ['feed', 'scorecard', 'ask', 'account'];
+    ? ['feed', 'scorecard', 'graphs', 'predict', 'chat', 'ask', 'account']
+    : ['feed', 'scorecard', 'graphs', 'chat', 'ask', 'account'];
+  const desktopLeftTabs = ['feed', 'scorecard', 'graphs', 'ask', 'account'];
 
   useEffect(() => {
     if (!showPredict && tab === 'predict') setTab('feed');
@@ -124,6 +125,9 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme, onBack
             </div>
             {tab === 'scorecard' && (
               <ScorecardTab matchId={matchId} refreshToken={live.scorecardRefreshToken} />
+            )}
+            {tab === 'graphs' && (
+              <GraphsTab matchId={matchId} refreshToken={live.scorecardRefreshToken} />
             )}
             {tab === 'ask' && <Ask matchId={matchId} auth={auth} />}
             {tab === 'account' && <Account auth={auth} setAuth={setAuth} setMine={live.setMine} />}

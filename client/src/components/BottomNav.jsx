@@ -6,6 +6,11 @@ export function tabLabel(name, auth) {
   return name[0].toUpperCase() + name.slice(1);
 }
 
+function compactTabLabel(name, auth) {
+  if (name === 'scorecard') return 'Card';
+  return tabLabel(name, auth);
+}
+
 export function BottomNav({ tabs, activeTab, onSelect, auth }) {
   return (
     <nav className="bottom-nav" aria-label="Main sections" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
@@ -15,10 +20,11 @@ export function BottomNav({ tabs, activeTab, onSelect, auth }) {
           type="button"
           className={activeTab === name ? 'active' : ''}
           aria-current={activeTab === name ? 'page' : undefined}
+          aria-label={tabLabel(name, auth)}
           onClick={() => onSelect(name)}
         >
           <TabIcon name={name} />
-          <span>{tabLabel(name, auth)}</span>
+          <span>{compactTabLabel(name, auth)}</span>
         </button>
       ))}
     </nav>
