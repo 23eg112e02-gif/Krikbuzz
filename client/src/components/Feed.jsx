@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StateMessage } from './StateMessage.jsx';
 import { FeedSkeleton } from './Skeleton.jsx';
 import { ballChipInfo, buildFeedEntries } from '../lib/commentary.js';
+import { COMMENTARY_LANGUAGES, formatCommentaryLine, readCommentaryLang, writeCommentaryLang } from '../lib/commentaryLang.js';
 
 export function Feed({
   balls,
@@ -10,13 +11,19 @@ export function Feed({
   hasMoreOlder = false,
   loadingOlder = false,
   onLoadOlder,
+  highlightedLabel = null,
 }) {
   const [filter, setFilter] = useState('all');
+  const [lang, setLang] = useState(readCommentaryLang);
   const [readingOlder, setReadingOlder] = useState(false);
   const [displayBalls, setDisplayBalls] = useState(balls);
   const [pendingCount, setPendingCount] = useState(0);
   const headingRef = useRef(null);
   const maxSeenSeqRef = useRef(balls.at(-1)?.seq ?? 0);
+
+  const changeLang = (next) => {
+    setLang(writeCommentaryLang(next));
+  };
 
   useEffect(() => {
     const onScroll = () => {
@@ -91,6 +98,23 @@ export function Feed({
     <section className="card panel commentary-panel" aria-labelledby="feed-heading">
       <div className="panel-head">
         <h1 id="feed-heading" ref={headingRef}>Commentary</h1>
+        <div className="lang-pills" role="group" aria-label="Commentary language">
+          {COMMENTARY_LANGUAGES.map((opt) => (
+            <button
+              key={opt.code}
+              type="button"
+              aria-label={opt.aria}
+              aria-pressed={lang === opt.code}
+              className={`filter-pill ${lang === opt.code ? 'active' : ''}`}
+              onClick={() => changeLang(opt.code)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="filter-bar">
         <div className="filter-pills" role="tablist" aria-label="Commentary filter">
           {[
             ['all', 'All'],
@@ -161,11 +185,12 @@ export function Feed({
 
             const ball = entry.ball;
             const chip = ballChipInfo(ball);
+            const isHighlighted = highlightedLabel && ball.label === highlightedLabel;
             return (
               <li
                 key={entry.key}
                 data-ball-label={ball.label}
-                className={`ball-row ${ball.wicket ? 'is-wicket' : ''}`}
+                className={`ball-row ${ball.wicket ? 'is-wicket' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
               >
                 <span className="ball-label tabular">{ball.label}</span>
                 <span className={`ball-chip tabular ${chip.className}`}>{chip.label}</span>
@@ -173,7 +198,7 @@ export function Feed({
                   {ball.batter && ball.bowler && (
                     <strong className="ball-actors">{ball.bowler} to {ball.batter}: </strong>
                   )}
-                  {ball.liveCommentary?.text || ball.commentary?.text || 'Commentary pending.'}
+                  {formatCommentaryLine(ball, lang)}
                 </p>
               </li>
             );

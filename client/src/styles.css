@@ -582,6 +582,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .ball-actors { font-weight: 600; }
 
 .filter-pills { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.lang-pills { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.filter-bar { margin-bottom: var(--space-3); }
+.ball-row.is-highlighted {
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
 .filter-pill {
   min-height: 32px;
   padding: 4px 10px;
