@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 
-export function Ask({ matchId, auth }) {
+export function Ask({ matchId, auth, onJumpToBall }) {
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
+  const [labels, setLabels] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const recognitionSupported = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -23,6 +24,7 @@ export function Ask({ matchId, auth }) {
     if (!auth) { setError('Log in to ask.'); return; }
     setError('');
     setAnswer('');
+    setLabels([]);
     setBusy(true);
     try {
       const body = await api(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
@@ -30,6 +32,7 @@ export function Ask({ matchId, auth }) {
         body: JSON.stringify({ question }),
       });
       setAnswer(body.answer);
+      setLabels(Array.isArray(body.labels) ? body.labels : []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -64,7 +67,26 @@ export function Ask({ matchId, auth }) {
       ) : (
         <p className="muted small">Log in to ask grounded match questions.</p>
       )}
-      {answer && <blockquote className="answer-box">{answer}</blockquote>}
+      {answer && (
+        <blockquote className="answer-box">
+          <p className="answer-text">{answer}</p>
+          {labels.length > 0 && onJumpToBall && (
+            <div className="ref-chips" aria-label="Jump to ball in commentary">
+              <span className="muted small">Balls:</span>
+              {labels.map((label) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="ref-chip tabular"
+                  onClick={() => onJumpToBall(label)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </blockquote>
+      )}
       {error && <p className="form-error" role="alert">{error}</p>}
     </section>
   );

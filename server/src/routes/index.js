@@ -6,7 +6,7 @@ import * as matches from '../controllers/matches.js';
 import * as predictions from '../controllers/predictions.js';
 import * as chat from '../controllers/chat.js';
 import * as cricketData from '../controllers/cricketData.js';
-import { ask } from '../services/ai/ask.js';
+import { askWithRefs } from '../services/ai/ask.js';
 
 export function routes() {
   const r = Router();
@@ -44,7 +44,7 @@ export function routes() {
   r.post('/matches/:id/ask', requireAuth, askLimit, m, async (req, res) => {
     const q = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
     if (!q || q.length > 200) return res.status(400).json({ error: 'question must be 1-200 characters' });
-    res.json({ answer: await ask(req.match.matchId, q) });
+    res.json(await askWithRefs(req.match.matchId, q));
   });
   return r;
 }

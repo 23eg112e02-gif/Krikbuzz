@@ -760,6 +760,20 @@ textarea { min-height: 76px; resize: vertical; }
   background: var(--bg-elevated);
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
 }
+.answer-text { margin: 0; }
+.ref-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: var(--space-2); }
+.ref-chip {
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+.ref-chip:hover { background: var(--accent); color: var(--accent-contrast); }
 
 .segmented {
   display: grid;

@@ -16,8 +16,29 @@ import { canPredictMatch } from '../lib/router.js';
 
 export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme, onBack }) {
   const [tab, setTab] = useState('feed');
+  const [highlightedLabel, setHighlightedLabel] = useState(null);
   const live = useLiveMatch({ matchId, auth });
   const showPredict = canPredictMatch(matchId, live.match, live.balls.length);
+
+  const jumpToBall = async (label) => {
+    setTab('feed');
+    setHighlightedLabel(label);
+    let found = live.balls.some((b) => b.label === label);
+    let attempts = 0;
+    while (!found && attempts < 5 && live.hasMoreOlder) {
+      const older = await live.loadOlderBalls();
+      attempts += 1;
+      if (!older.length) break;
+      found = older.some((b) => b.label === label);
+    }
+    window.setTimeout(() => {
+      const el = document.querySelector(`[data-ball-label="${CSS.escape(label)}"]`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    window.setTimeout(() => {
+      setHighlightedLabel((curr) => (curr === label ? null : curr));
+    }, 3500);
+  };
   const noBallByBall = matchId !== 'demo' && live.match && Number(live.match.lastSeq || 0) === 0 && live.balls.length === 0;
 
   const mobileTabs = showPredict
@@ -103,6 +124,7 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme, onBack
                     hasMoreOlder={live.hasMoreOlder}
                     loadingOlder={live.loadingOlder}
                     onLoadOlder={live.loadOlderBalls}
+                    highlightedLabel={highlightedLabel}
                   />
                 )
               )}
@@ -129,7 +151,7 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme, onBack
             {tab === 'graphs' && (
               <GraphsTab matchId={matchId} refreshToken={live.scorecardRefreshToken} />
             )}
-            {tab === 'ask' && <Ask matchId={matchId} auth={auth} />}
+            {tab === 'ask' && <Ask matchId={matchId} auth={auth} onJumpToBall={jumpToBall} />}
             {tab === 'account' && <Account auth={auth} setAuth={setAuth} setMine={live.setMine} />}
             <div className="mobile-only">
               {showPredict && tab === 'predict' && (

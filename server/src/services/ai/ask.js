@@ -76,42 +76,90 @@ const leaders = (map) => {
   return { max, names: [...map].filter(([, v]) => v === max && max > 0).map(([k]) => k) };
 };
 
-export function answerFrom({ intent, player }, all, innings) {
+const uniqueLabels = (list, limit = 12) => [...new Set(list.filter(Boolean))].slice(-limit);
+
+export function answerWithRefs({ intent, player }, all, innings) {
   const balls = all.filter((b) => b.innings === innings);
-  if (!balls.length) return REFUSAL;
+  if (!balls.length) return { answer: REFUSAL, labels: [] };
   const s = summarize(balls), last = balls.at(-1), team = last.battingTeam;
   switch (intent) {
-    case 'score': return `${team} are ${s.runs}/${s.wickets} after ${s.overs} overs.`;
-    case 'wickets': return `${team} have lost ${s.wickets} wicket(s).`;
-    case 'overs': return `${s.overs} overs have been bowled in this innings.`;
-    case 'run_rate': return `The current run rate is ${s.runRate.toFixed(2)}.`;
-    case 'top_scorer': { const t = leaders(tally(all, 'batter', (b) => b.runsBatter));
-      return t.names.length ? `${t.names.join(' and ')} ${t.names.length > 1 ? 'are joint top scorers' : 'is the top scorer'} in this match with ${t.max} runs.` : REFUSAL; }
-    case 'top_wicket_taker': { const t = leaders(tally(all, 'bowler', (b) => (b.wicket ? 1 : 0)));
-      return t.names.length ? `${t.names.join(' and ')} ${t.names.length > 1 ? 'have' : 'has'} the most wickets in this match: ${t.max}.` : 'No wickets have fallen in this match yet.'; }
-    case 'batter_runs': { const mine = all.filter((b) => b.batter === player);
-      return mine.length ? `${player} has scored ${mine.reduce((a, b) => a + b.runsBatter, 0)} runs off ${mine.filter((b) => b.extraType !== 'wide').length} balls.` : REFUSAL; }
-    case 'bowler_wickets': { const mine = all.filter((b) => b.bowler === player);
-      return mine.length ? `${player} has taken ${mine.filter((b) => b.wicket).length} wicket(s) from ${formatOvers(mine.filter((b) => b.isLegal).length)} overs.` : REFUSAL; }
-    case 'last_ball': return `Last ball (${last.label}): ${last.bowler} to ${last.batter}, ${last.wicket ? 'WICKET' : `${last.totalRuns} run(s)`}${last.extraType ? ` (${last.extraType})` : ''}.`;
-    case 'current_over': { const o = balls.filter((b) => b.over === last.over);
-      return `Over ${last.over} so far: ${o.map((b) => (b.wicket ? 'W' : b.extraType ? `${b.totalRuns}${b.extraType === 'wide' ? 'wd' : 'nb'}` : b.totalRuns)).join(' ')} (${o.reduce((a, b) => a + b.totalRuns, 0)} runs).`; }
-    case 'fours': return `${team} have hit ${balls.filter((b) => b.runsBatter === 4).length} four(s) this innings.`;
-    case 'sixes': return `${team} have hit ${balls.filter((b) => b.runsBatter === 6).length} six(es) this innings.`;
-    case 'extras': return `${team} have received ${balls.reduce((a, b) => a + b.extras, 0)} extra run(s) this innings.`;
-    case 'target': return last.score.target
-      ? `${team} need ${Math.max(0, last.score.target - s.runs)} more runs to reach the target of ${last.score.target}.`
-      : 'No target yet: this is the first innings.';
-    default: return REFUSAL;
+    case 'score': return { answer: `${team} are ${s.runs}/${s.wickets} after ${s.overs} overs.`, labels: [last.label] };
+    case 'wickets': return { answer: `${team} have lost ${s.wickets} wicket(s).`, labels: uniqueLabels(balls.filter((b) => b.wicket).map((b) => b.label)) };
+    case 'overs': return { answer: `${s.overs} overs have been bowled in this innings.`, labels: [last.label] };
+    case 'run_rate': return { answer: `The current run rate is ${s.runRate.toFixed(2)}.`, labels: [last.label] };
+    case 'top_scorer': {
+      const t = leaders(tally(all, 'batter', (b) => b.runsBatter));
+      const labels = uniqueLabels(all.filter((b) => t.names.includes(b.batter) && b.runsBatter > 0).map((b) => b.label));
+      return t.names.length
+        ? { answer: `${t.names.join(' and ')} ${t.names.length > 1 ? 'are joint top scorers' : 'is the top scorer'} in this match with ${t.max} runs.`, labels }
+        : { answer: REFUSAL, labels: [] };
+    }
+    case 'top_wicket_taker': {
+      const t = leaders(tally(all, 'bowler', (b) => (b.wicket ? 1 : 0)));
+      const labels = uniqueLabels(all.filter((b) => t.names.includes(b.bowler) && b.wicket).map((b) => b.label));
+      return t.names.length
+        ? { answer: `${t.names.join(' and ')} ${t.names.length > 1 ? 'have' : 'has'} the most wickets in this match: ${t.max}.`, labels }
+        : { answer: 'No wickets have fallen in this match yet.', labels: [] };
+    }
+    case 'batter_runs': {
+      const mine = all.filter((b) => b.batter === player);
+      return mine.length
+        ? { answer: `${player} has scored ${mine.reduce((a, b) => a + b.runsBatter, 0)} runs off ${mine.filter((b) => b.extraType !== 'wide').length} balls.`, labels: uniqueLabels(mine.map((b) => b.label)) }
+        : { answer: REFUSAL, labels: [] };
+    }
+    case 'bowler_wickets': {
+      const mine = all.filter((b) => b.bowler === player);
+      return mine.length
+        ? { answer: `${player} has taken ${mine.filter((b) => b.wicket).length} wicket(s) from ${formatOvers(mine.filter((b) => b.isLegal).length)} overs.`, labels: uniqueLabels(mine.filter((b) => b.wicket).map((b) => b.label)) }
+        : { answer: REFUSAL, labels: [] };
+    }
+    case 'last_ball': return {
+      answer: `Last ball (${last.label}): ${last.bowler} to ${last.batter}, ${last.wicket ? 'WICKET' : `${last.totalRuns} run(s)`}${last.extraType ? ` (${last.extraType})` : ''}.`,
+      labels: [last.label],
+    };
+    case 'current_over': {
+      const o = balls.filter((b) => b.over === last.over);
+      return {
+        answer: `Over ${last.over} so far: ${o.map((b) => (b.wicket ? 'W' : b.extraType ? `${b.totalRuns}${b.extraType === 'wide' ? 'wd' : 'nb'}` : b.totalRuns)).join(' ')} (${o.reduce((a, b) => a + b.totalRuns, 0)} runs).`,
+        labels: uniqueLabels(o.map((b) => b.label)),
+      };
+    }
+    case 'fours': {
+      const fours = balls.filter((b) => b.runsBatter === 4);
+      return { answer: `${team} have hit ${fours.length} four(s) this innings.`, labels: uniqueLabels(fours.map((b) => b.label)) };
+    }
+    case 'sixes': {
+      const sixes = balls.filter((b) => b.runsBatter === 6);
+      return { answer: `${team} have hit ${sixes.length} six(es) this innings.`, labels: uniqueLabels(sixes.map((b) => b.label)) };
+    }
+    case 'extras': {
+      const extras = balls.filter((b) => b.extras > 0);
+      return { answer: `${team} have received ${balls.reduce((a, b) => a + b.extras, 0)} extra run(s) this innings.`, labels: uniqueLabels(extras.map((b) => b.label)) };
+    }
+    case 'target': return {
+      answer: last.score.target
+        ? `${team} need ${Math.max(0, last.score.target - s.runs)} more runs to reach the target of ${last.score.target}.`
+        : 'No target yet: this is the first innings.',
+      labels: [last.label],
+    };
+    default: return { answer: REFUSAL, labels: [] };
   }
 }
 
-export async function ask(matchId, question) {
-  if (OUT_OF_SCOPE.test(question)) return REFUSAL;
+export function answerFrom(parsed, all, innings) {
+  return answerWithRefs(parsed, all, innings).answer;
+}
+
+export async function askWithRefs(matchId, question) {
+  if (OUT_OF_SCOPE.test(question)) return { answer: REFUSAL, labels: [] };
   const parsed = ruleIntent(question) ?? (await modelIntent(question));
-  if (!parsed) return REFUSAL;
+  if (!parsed) return { answer: REFUSAL, labels: [] };
   const match = await Match.findOne({ matchId }).lean();
   const all = await Ball.find({ matchId, cycle: match.cycle }).sort({ seq: 1 }).lean();
   const innings = /\bfirst inning/i.test(question) ? 1 : /\bsecond inning/i.test(question) ? 2 : match.innings;
-  return answerFrom(parsed, all, innings);
+  return answerWithRefs(parsed, all, innings);
+}
+
+export async function ask(matchId, question) {
+  return (await askWithRefs(matchId, question)).answer;
 }
