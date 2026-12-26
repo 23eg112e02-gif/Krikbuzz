@@ -15,6 +15,7 @@ export function useLiveMatch({ matchId, auth }) {
   const [liveError, setLiveError] = useState('');
   const [announced, setAnnounced] = useState('');
   const [eventFlash, setEventFlash] = useState(null);
+  const [scorecardRefreshToken, setScorecardRefreshToken] = useState(0);
 
   const socketRef = useRef(null);
   const reconnectRef = useRef(0);
@@ -59,6 +60,7 @@ export function useLiveMatch({ matchId, auth }) {
       if (isNewBall) {
         if (raw.wicket) {
           triggerFlash('wicket', raw.seq);
+          setScorecardRefreshToken((n) => n + 1);
           setAnnounced(`Wicket. ${raw.battingTeam} ${raw.score?.runs}/${raw.score?.wickets}.`);
         } else if (raw.runsBatter === 6) {
           triggerFlash('six', raw.seq);
@@ -66,8 +68,10 @@ export function useLiveMatch({ matchId, auth }) {
         } else if (raw.runsBatter === 4) {
           triggerFlash('four', raw.seq);
           setAnnounced('Four runs boundary.');
-        } else if (raw.overComplete) {
-          setAnnounced(`End of over ${raw.over}.`);
+        }
+        if (raw.overComplete || raw.inningsComplete) {
+          setScorecardRefreshToken((n) => n + 1);
+          if (!raw.wicket && raw.overComplete) setAnnounced(`End of over ${raw.over}.`);
         }
       }
     } else if (raw.type === 'commentary') {
@@ -125,6 +129,7 @@ export function useLiveMatch({ matchId, auth }) {
         reconnectRef.current = 0;
         setStatus('live');
         if (Number.isInteger(raw.seq_upto)) heldSeqRef.current = Math.max(heldSeqRef.current, raw.seq_upto);
+        setScorecardRefreshToken((n) => n + 1);
         api(`/api/matches/${encodeURIComponent(matchId)}`)
           .then((body) => { if (mountedRef.current && body?.match) saveMatch(body.match); })
           .catch(() => {});
@@ -311,6 +316,7 @@ export function useLiveMatch({ matchId, auth }) {
     liveError,
     announced,
     eventFlash,
+    scorecardRefreshToken,
     retryLoad,
     refreshMine,
     appendMessage,

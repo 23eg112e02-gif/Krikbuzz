@@ -4,14 +4,15 @@ import { Scoreboard } from '../components/Scoreboard.jsx';
 import { StateMessage } from '../components/StateMessage.jsx';
 import { BottomNav, tabLabel } from '../components/BottomNav.jsx';
 import { Feed } from '../components/Feed.jsx';
+import { ScorecardTab } from '../components/ScorecardTab.jsx';
 import { Predict } from '../components/Predict.jsx';
 import { Chat } from '../components/Chat.jsx';
 import { Ask } from '../components/Ask.jsx';
 import { Account } from '../components/Account.jsx';
 import { useLiveMatch } from '../hooks/useLiveMatch.js';
 
-const MOBILE_TABS = ['feed', 'predict', 'chat', 'ask', 'account'];
-const DESKTOP_LEFT_TABS = ['feed', 'ask', 'account'];
+const MOBILE_TABS = ['feed', 'scorecard', 'predict', 'chat', 'ask', 'account'];
+const DESKTOP_LEFT_TABS = ['feed', 'scorecard', 'ask', 'account'];
 
 export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
   const [tab, setTab] = useState('feed');
@@ -78,6 +79,9 @@ export function MatchPage({ matchId, auth, setAuth, theme, onToggleTheme }) {
                 </div>
               )}
             </div>
+            {tab === 'scorecard' && (
+              <ScorecardTab matchId={matchId} refreshToken={live.scorecardRefreshToken} />
+            )}
             {tab === 'ask' && <Ask matchId={matchId} auth={auth} />}
             {tab === 'account' && <Account auth={auth} setAuth={setAuth} setMine={live.setMine} />}
             <div className="mobile-only">

@@ -140,11 +140,29 @@ test('provider deliveries persist as Balls and broadcast through the existing We
   }
 });
 
-test('player search is validated and demo scorecards are explicitly unavailable', async () => {
+test('player search is validated and scorecard is computed from stored balls when available', async () => {
   assert.equal((await t.api('/api/players?search=x')).status, 400);
   const scorecard = await t.api('/api/matches/demo/scorecard');
   assert.equal(scorecard.status, 200);
-  assert.deepEqual(scorecard.body, { matchId: 'demo', available: false, scorecard: null });
+  assert.equal(scorecard.body.matchId, 'demo');
+  assert.equal(scorecard.body.available, true);
+  assert.ok(Array.isArray(scorecard.body.scorecard.innings));
+  assert.ok(scorecard.body.scorecard.innings.length >= 1);
+  const current = scorecard.body.scorecard.innings.at(-1);
+  const match = (await t.api('/api/matches/demo')).body.match;
+  assert.equal(current.total.runs, match.score.runs);
+  assert.equal(current.total.wickets, match.score.wickets);
+  assert.equal(current.total.overs, match.score.overs);
+  assert.ok(Array.isArray(current.batting));
+  assert.ok(Array.isArray(current.bowling));
+  assert.ok(Array.isArray(current.fallOfWickets));
+  assert.ok(Array.isArray(current.partnerships));
+  assert.ok(Array.isArray(current.yetToBat));
+
+  await Match.create({ matchId: 'empty-demo-check', teams: ['Alpha', 'Beta'] });
+  const emptyCard = await t.api('/api/matches/empty-demo-check/scorecard');
+  assert.equal(emptyCard.status, 200);
+  assert.deepEqual(emptyCard.body, { matchId: 'empty-demo-check', available: false, scorecard: null });
 });
 
 test('Mongo TTL cache reuses the provider payload for matching resource queries', async () => {

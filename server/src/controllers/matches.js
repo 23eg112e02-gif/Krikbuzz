@@ -65,6 +65,13 @@ export async function summaries(req, res) {
 }
 
 export async function scorecard(req, res) {
+  const gameBalls = await Ball.find({ matchId: req.match.matchId, cycle: req.match.cycle }).sort({ seq: 1 }).lean();
+  if (gameBalls.length) {
+    const teams = req.match.matchId === 'demo' ? TEAMS : [];
+    const computed = buildScorecard(gameBalls, { teams });
+    return res.json({ matchId: req.match.matchId, available: true, scorecard: computed });
+  }
+
   const legacyMatch = /^real-(cricketdata|rapidapi)-(.+)$/.exec(req.match.matchId);
   const providerName = req.match.provider ?? legacyMatch?.[1] ?? null;
   const providerMatchId = req.match.providerMatchId ?? (legacyMatch ? decodeURIComponent(legacyMatch[2]) : null);
