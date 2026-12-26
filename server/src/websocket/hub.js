@@ -8,7 +8,7 @@ const rooms = new Map();              // matchId -> Set<client>
 export const viewers = (matchId) => rooms.get(matchId)?.size ?? 0;
 
 export const toBallMessage = (b) => {
-  const { _id, __v, ...rest } = b;
+  const { _id, __v, sourceEventId, ...rest } = b;
   return { type: 'ball', ...rest };
 };
 

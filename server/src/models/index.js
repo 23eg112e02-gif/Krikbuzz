@@ -25,6 +25,7 @@ export const Match = model('Match', new Schema({
 const ballSchema = new Schema({
   matchId: { type: String, required: true },
   seq: { type: Number, required: true },
+  sourceEventId: String,
   cycle: Number, innings: Number,
   over: Number,          // 1-based over number (first over = 1)
   ballInOver: Number,    // legal ball 1..6 (a wide/no-ball repeats the number)
@@ -38,6 +39,10 @@ const ballSchema = new Schema({
   commentary: { text: { type: String, default: '' }, status: { type: String, default: 'pending' }, source: { type: String, default: null } },
 }, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false });
 ballSchema.index({ matchId: 1, seq: 1 }, { unique: true });
+ballSchema.index(
+  { matchId: 1, sourceEventId: 1 },
+  { unique: true, partialFilterExpression: { sourceEventId: { $type: 'string' } } },
+);
 ballSchema.index({ matchId: 1, cycle: 1, innings: 1, over: 1 });
 export const Ball = model('Ball', ballSchema);
 

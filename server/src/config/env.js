@@ -19,6 +19,8 @@ export const env = {
   groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
   geminiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  cricketDataKey: process.env.CRICKET_DATA_API_KEY || '',
+  rapidApiKey: process.env.RAPIDAPI_KEY || '',
   commentaryPerMin: num(process.env.LLM_COMMENTARY_PER_MIN, 4),
   commentaryPerDay: num(process.env.LLM_COMMENTARY_PER_DAY, 500),
 };

@@ -19,15 +19,16 @@ export async function boot() {
     });
     return { status: res.status, body: await res.json() };
   };
-  const connect = (since) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${app.port}/ws?matchId=demo${since === undefined ? '' : `&since=${since}`}`);
+  const connectMatch = (matchId, since) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${app.port}/ws?matchId=${encodeURIComponent(matchId)}${since === undefined ? '' : `&since=${since}`}`);
     const messages = [];
     ws.on('message', (d) => messages.push(JSON.parse(d)));
     const open = new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
     return { ws, messages, open, seqs: () => messages.filter((m) => m.type === 'ball').map((m) => m.seq) };
   };
+  const connect = (since) => connectMatch('demo', since);
   const close = async () => { await app.stop(); await mongo?.stop(); };
-  return { api, connect, close };
+  return { api, connect, connectMatch, close };
 }
 
 export async function until(fn, ms = 5000) {

@@ -2,6 +2,8 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, until } from './helpers.js';
 import { bowlOne } from '../src/simulator/demoSimulator.js';
+import { Ball, Match } from '../src/models/index.js';
+import { startCricketData } from '../src/services/cricketData.js';
 
 let t, fan, admin;
 const dot = { extraType: null, runsBatter: 0, extras: 0, wicket: false };
@@ -89,4 +91,51 @@ test('chat: broadcast, moderation 422, rate limit 429', async () => {
   await until(() => listener.messages.filter((m) => m.type === 'chat').length === 4);
   assert.equal((await t.api('/api/matches/demo/chat')).body.messages.length, 4);
   listener.ws.close();
+});
+
+test('provider deliveries persist as Balls and broadcast through the existing WebSocket hub', async () => {
+  const matchId = 'real-cricketdata-provider-live-match';
+  await Match.create({ matchId, teams: ['Alpha', 'Beta'] });
+  const listener = t.connectMatch(matchId);
+  await listener.open;
+  const service = await startCricketData({
+    config: { cricketDataKey: 'test-key', rapidApiKey: '', simAutostart: false },
+    simulatorEnabled: false,
+    intervalMs: 60_000,
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        data: [{
+          id: 'provider-live-match',
+          status: 'Live',
+          matchStarted: true,
+          teams: ['Alpha', 'Beta'],
+          balls: [{
+            id: 'provider-ball-1',
+            innings: 1,
+            over: '0.1',
+            runsBatter: 4,
+            extras: 0,
+            totalRuns: 4,
+            wicket: false,
+            score: { runs: 4, wickets: 0, overs: '0.1' },
+          }],
+        }],
+      }),
+    }),
+  });
+
+  try {
+    await until(() => listener.messages.some((message) => message.type === 'ball'));
+    const stored = await Ball.findOne({ matchId }).lean();
+    const message = listener.messages.find((item) => item.type === 'ball');
+    assert.equal(stored.totalRuns, 4);
+    assert.equal(stored.seq, 1);
+    assert.equal((await Match.findOne({ matchId }).lean()).score.overs, '0.1');
+    assert.equal(message.totalRuns, 4);
+    assert.equal('sourceEventId' in message, false);
+  } finally {
+    listener.ws.close();
+    await service.stop();
+  }
 });

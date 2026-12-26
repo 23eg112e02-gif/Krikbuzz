@@ -6,6 +6,7 @@ import { attachHub } from './websocket/hub.js';
 import { startBus, stopBus } from './services/bus.js';
 import { seedAdmin } from './controllers/auth.js';
 import { ensureDemoMatch, startSimulator, stopSimulator } from './simulator/demoSimulator.js';
+import { startCricketData } from './services/cricketData.js';
 
 export async function start({ port = env.port, mongoUri = env.mongoUri, simulate = env.simAutostart } = {}) {
   await mongoose.connect(mongoUri);
@@ -13,12 +14,14 @@ export async function start({ port = env.port, mongoUri = env.mongoUri, simulate
   await startBus();
   await ensureDemoMatch();
   await seedAdmin();
+  const cricketData = await startCricketData({ simulatorEnabled: simulate });
   const server = createServer(createApp());
   const hub = attachHub(server);
   await new Promise((resolve) => server.listen(port, resolve));
-  if (simulate) startSimulator(); // "always live": no admin action needed after a restart
+  if (simulate && !cricketData) startSimulator(); // no API key: retain the demo's always-live behavior
 
   const stop = async () => {
+    await cricketData?.stop();
     await stopSimulator();
     hub.close();
     server.closeAllConnections();
