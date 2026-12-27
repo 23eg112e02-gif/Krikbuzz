@@ -117,6 +117,8 @@ npm test                 # unit + contract (uses mongodb-memory-server)
 node tests/load.js http://localhost:4000 50 20
 ```
 
+GitHub Actions runs the client tests, client build and server tests on every push (`.github/workflows/test.yml`).
+
 ## AI usage log
 
 **Building the project:** AI assistants helped with prompts, code review and fixes (including Claude).
