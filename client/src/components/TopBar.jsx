@@ -10,7 +10,7 @@ export function TopBar({ status, connectionLabel, theme, onToggleTheme, showBack
               <BackIcon />
             </button>
           )}
-          <a href="#/" className="brand" onClick={(e) => { if (onBack) { e.preventDefault(); onBack(); } }}>
+          <a href="#/matches" className="brand" onClick={(e) => { if (onBack) { e.preventDefault(); onBack(); } }}>
             <LogoIcon />
             <span className="brand-name">Krikbuzz <em>Live</em></span>
           </a>

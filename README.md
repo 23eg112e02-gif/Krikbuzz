@@ -1,8 +1,30 @@
 # Krikbuzz Live
 
-Real-time cricket match centre: live scoreboard, ball-by-ball feed, over predictions + leaderboard, fan chat, and grounded AI (commentary + Ask the match).
+A mobile-first, real-time cricket match centre. Open the link and the demo match is already being played: no login, no setup.
 
-**Status:** Server complete and tested (auth, sequenced balls, WebSocket replay, predictions, chat moderation, AI, Redis fan-out, cricket data poller, simulator). Mobile-first React client complete. `docs/ARCHITECTURE.md` included.
+**Live app:** ADD YOUR RENDER URL HERE
+
+| Mobile | Desktop |
+|---|---|
+| <img src="docs/screenshots/mobile.png" width="240" alt="Mobile match view with score and commentary"> | <img src="docs/screenshots/desktop.png" width="620" alt="Desktop match view with commentary, predictions and chat"> |
+
+## Try it in 2 minutes
+
+1. Open the live app. A ball arrives about every 2.5 seconds.
+2. Switch commentary between English, Telugu and Hindi.
+3. Open **Scorecard** and **Graphs**.
+4. Sign up, predict the next over, and send a chat message.
+5. Ask "What is the score?", then "Who will win?" (it refuses, because match data cannot answer that).
+6. Turn your network off and on. Missed balls are replayed.
+
+The demo teams and players are fictional and the match is simulated.
+
+## What makes it different
+
+- **No missed balls:** every delivery has a sequence number, and reconnecting clients replay from the last one they saw.
+- **AI that cannot invent numbers:** the model only picks what was asked; answers are built from stored balls.
+- **AI never slows the score:** balls are published first, commentary follows.
+- **Answers you can check:** Ask links to the balls behind each answer.
 
 ## Stack
 
@@ -75,18 +97,17 @@ GEMINI_API_KEY=
 
 | Requirement | Status |
 |-------------|--------|
-| M1 Auth + roles (fan/admin server-side) | Done |
-| M2 Sequenced balls, correct scorecard | Done |
-| M3 WebSocket fan-out + reconnect replay | Done |
-| M4 Predictions lock/score/leaderboard | Done |
-| M5 Chat rate limit + AI moderation | Done |
-| M6 AI commentary (off critical path) + grounded Ask | Done |
-| M7 Mobile UI, loading/empty/error, a11y basics | Done |
-| G1 Redis multi-instance | Done (optional) |
-| G2 AI innings summary | Done |
-| Bonus PWA offline scorecard cache | Done |
-| Bonus Voice Ask | Done (Web Speech API) |
-| Real live scores (RapidAPI) | Done (falls back to simulator) |
+| M1 Auth and server-side roles | Built |
+| M2 Sequenced balls and scorecard | Built |
+| M3 WebSocket fan-out and reconnect replay | Built |
+| M4 Predictions and leaderboard | Built |
+| M5 Chat rate limit and moderation | Built |
+| M6 AI commentary and grounded Ask | Built |
+| M7 Mobile UI, states, accessibility | Built |
+| G1 Redis multi-instance | Built (optional) |
+| G2 Innings summary | Built |
+| Extras | Offline PWA, voice Ask, three commentary languages, graphs |
+| Real match scores | Experimental. Not verified against a live provider; leave the cricket keys empty |
 
 ## Tests
 
@@ -97,6 +118,10 @@ node tests/load.js http://localhost:4000 50 20
 ```
 
 ## AI usage log
+
+**Building the project:** AI assistants helped with prompts, code review and fixes (including Claude). ADD the other tools you used and what each did.
+
+**Inside the app:**
 
 - **Commentary:** Generated in a bounded background queue from ball data only; template fallback; lines inventing other numbers/events rejected; never blocks ball publish.
 - **Ask:** Rule-based intents first; LLM only classifies; answers assembled from stored balls/score; explicit refusal when data cannot answer.

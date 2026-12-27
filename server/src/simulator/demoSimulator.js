@@ -12,6 +12,7 @@ import { computeHeader, computeResult } from '../services/matchStats.js';
 export const MATCH_ID = 'demo';
 const ME = randomUUID();
 const LEASE_MS = 10_000;
+const KEEP_GAMES = 100;
 let running = false, timer = null, state = null;
 
 export async function ensureDemoMatch() {
@@ -53,8 +54,8 @@ export async function bowlOne(delivery = randomDelivery()) {
 
   const firstOfOver = await Match.findOne({ matchId: MATCH_ID }, { startedOver: 1, innings: 1, cycle: 1 }).lean();
   const isNewGame = firstOfOver.cycle !== ball.cycle;
-  // Keep this game and the two before it, so a looping demo cannot fill the database.
-  if (isNewGame) await Ball.deleteMany({ matchId: MATCH_ID, cycle: { $lt: ball.cycle - 2 } });
+  // Keep about a day of games for replay; older ones go so the loop cannot fill the database.
+  if (isNewGame) await Ball.deleteMany({ matchId: MATCH_ID, cycle: { $lt: ball.cycle - KEEP_GAMES } });
   // Lock predictions BEFORE the ball exists.
   if (isNewGame || firstOfOver.innings !== ball.innings || firstOfOver.startedOver !== ball.over) {
     await Match.updateOne({ matchId: MATCH_ID }, {

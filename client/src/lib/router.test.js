@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { canPredictMatch, matchHref, parseHashRoute } from './router.js';
 
 describe('hash router', () => {
-  it('parses home and match routes without external libraries', () => {
-    expect(parseHashRoute('')).toEqual({ page: 'home' });
-    expect(parseHashRoute('#/')).toEqual({ page: 'home' });
+  it('opens the live demo first and keeps the match list at #/matches', () => {
+    expect(parseHashRoute('')).toEqual({ page: 'match', matchId: 'demo' });
+    expect(parseHashRoute('#/')).toEqual({ page: 'match', matchId: 'demo' });
+    expect(parseHashRoute('#/matches')).toEqual({ page: 'home' });
     expect(parseHashRoute('#/match/demo')).toEqual({ page: 'match', matchId: 'demo' });
     expect(parseHashRoute('#/match/real-cricketdata-abc%20123')).toEqual({ page: 'match', matchId: 'real-cricketdata-abc 123' });
     expect(matchHref('real/id 1')).toBe('#/match/real%2Fid%201');

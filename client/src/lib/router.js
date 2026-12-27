@@ -6,10 +6,12 @@ export function parseHashRoute(hash = '') {
       const matchId = decodeURIComponent(match[1]);
       if (matchId) return { page: 'match', matchId };
     } catch {
-      return { page: 'home' };
+      return { page: 'match', matchId: 'demo' };
     }
   }
-  return { page: 'home' };
+  if (cleaned === '/matches') return { page: 'home' };
+  // A first visit lands straight on the live demo: no login, no extra tap.
+  return { page: 'match', matchId: 'demo' };
 }
 
 export function matchHref(matchId) {

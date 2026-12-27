@@ -22,7 +22,7 @@ export default function App() {
 
   const toggleTheme = () => setTheme((current) => (current === 'dark' ? 'light' : 'dark'));
   const goHome = () => {
-    window.location.hash = '#/';
+    window.location.hash = '#/matches';
   };
 
   if (route.page === 'match') {
