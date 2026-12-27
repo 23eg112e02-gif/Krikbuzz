@@ -2,7 +2,7 @@
 
 A mobile-first, real-time cricket match centre. Open the link and the demo match is already being played: no login, no setup.
 
-**Live app:** ADD YOUR RENDER URL HERE
+**Live app:** https://krikbuzz-ja5q.onrender.com
 
 | Mobile | Desktop |
 |---|---|
