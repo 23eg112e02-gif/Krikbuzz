@@ -4,7 +4,7 @@ import { env } from './config/env.js';
 import { createApp } from './app.js';
 import { attachHub } from './websocket/hub.js';
 import { startBus, stopBus } from './services/bus.js';
-import { seedAdmin } from './controllers/auth.js';
+import { seedAdmin, seedDemoFan } from './controllers/auth.js';
 import { ensureDemoMatch, startSimulator, stopSimulator } from './simulator/demoSimulator.js';
 import { startCricketData } from './services/cricketData.js';
 
@@ -14,6 +14,7 @@ export async function start({ port = env.port, mongoUri = env.mongoUri, simulate
   await startBus();
   await ensureDemoMatch();
   await seedAdmin();
+  await seedDemoFan();
   const cricketData = await startCricketData({ simulatorEnabled: simulate });
   const server = createServer(createApp());
   const hub = attachHub(server);

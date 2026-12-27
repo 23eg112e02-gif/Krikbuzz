@@ -91,7 +91,7 @@ GEMINI_API_KEY=
 | Role  | How |
 |-------|-----|
 | Admin | Values of `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env` (seeded on boot) |
-| Fan   | `POST /api/auth/signup` with any email/name/password (min 6 chars) |
+| Fan   | `fan@krikbuzz.demo` / `fan-demo-123` (seeded on boot), or sign up with any email (password min 6 chars) |
 
 ## Feature status
 
@@ -119,7 +119,7 @@ node tests/load.js http://localhost:4000 50 20
 
 ## AI usage log
 
-**Building the project:** AI assistants helped with prompts, code review and fixes (including Claude). ADD the other tools you used and what each did.
+**Building the project:** AI assistants helped with prompts, code review and fixes (including Claude).
 
 **Inside the app:**
 

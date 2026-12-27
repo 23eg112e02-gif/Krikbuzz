@@ -35,6 +35,15 @@ export async function login(req, res) {
   res.json(session(user));
 }
 
+// Public demo login listed in the README so evaluators can try fan features. Fan role only.
+export async function seedDemoFan() {
+  await User.updateOne(
+    { email: 'fan@krikbuzz.demo' },
+    { $set: { role: 'fan', passwordHash: await bcrypt.hash('fan-demo-123', COST) }, $setOnInsert: { name: 'Demo Fan' } },
+    { upsert: true },
+  );
+}
+
 export async function seedAdmin() {
   if (!env.adminEmail || !env.adminPassword) return;
   await User.updateOne(
